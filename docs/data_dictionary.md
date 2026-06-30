@@ -32,6 +32,7 @@ Conventions:
 |---|---|---|---|---|---|
 | `lap_time` | Lap time as a string (HH:MM:SS.sss) | string | Required | raw (`LapTime`) | Indirect (use seconds) |
 | `lap_time_seconds` | Lap time in seconds | float | Required | derived (`LapTime.total_seconds()`) | Yes (target) |
+| `lap_start_time_seconds` | Session time (seconds) at which the lap started; join key for weather | float | Required (NA if absent) | derived (`LapStartTime`) | Indirect (weather join) |
 | `sector_1_time` | Sector 1 time in seconds | float | Required (NA if absent) | derived (`Sector1Time`) | Yes |
 | `sector_2_time` | Sector 2 time in seconds | float | Required (NA if absent) | derived (`Sector2Time`) | Yes |
 | `sector_3_time` | Sector 3 time in seconds | float | Required (NA if absent) | derived (`Sector3Time`) | Yes |
