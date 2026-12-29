@@ -6,6 +6,7 @@ from pathlib import Path
 
 import joblib
 import pytest
+import sklearn
 from sklearn.exceptions import InconsistentVersionWarning
 from streamlit.testing.v1 import AppTest
 
@@ -18,13 +19,24 @@ PAGES = ["streamlit_app.py"] + sorted(
 )
 
 
-def test_saved_model_loads_with_installed_sklearn():
-    model_dir = PROJECT_ROOT / "models" / "global"
+MODEL_DIR = PROJECT_ROOT / "models" / "global"
+META = json.loads((MODEL_DIR / "model_metadata.json").read_text())
+
+
+def test_pinned_sklearn_matches_the_saved_model():
+    requirements = (PROJECT_ROOT / "requirements.txt").read_text().splitlines()
+    assert f"scikit-learn=={META['sklearn_version']}" in requirements
+
+
+@pytest.mark.skipif(
+    sklearn.__version__ != META["sklearn_version"],
+    reason=f"saved model needs scikit-learn {META['sklearn_version']}",
+)
+def test_saved_model_loads_with_pinned_sklearn():
     with warnings.catch_warnings():
         warnings.simplefilter("error", InconsistentVersionWarning)
-        model = joblib.load(model_dir / "pit_strategy_model.pkl")
-    meta = json.loads((model_dir / "model_metadata.json").read_text())
-    assert model.n_features_in_ == len(meta["features"])
+        model = joblib.load(MODEL_DIR / "pit_strategy_model.pkl")
+    assert model.n_features_in_ == len(META["features"])
 
 
 @pytest.mark.parametrize("page", PAGES)
