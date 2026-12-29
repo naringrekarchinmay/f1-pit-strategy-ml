@@ -61,7 +61,7 @@ st.markdown(
     """
     - Predictions are **educational/exploratory**, not professional strategy software.
     - The pit target is imbalanced; recall/precision are modest and reported honestly.
-    - Weather is collected per race but **not yet joined** into the model-ready features.
+    - Weather was joined and tested, but did not clearly improve the model, so it is **not used**.
     - Pit detection relies on FastF1 timing fields, which occasionally miss laps.
     """
 )
