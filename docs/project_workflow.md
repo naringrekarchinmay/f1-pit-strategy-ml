@@ -31,6 +31,8 @@ app/streamlit_app.py (+ app/pages/*) ──► interactive multi-track dashboard
 ## Commands
 
 ```bash
+pip install -r requirements-pipeline.txt
+
 # 1. Build per-race + combined laps (Phase 3–4)
 python src/data/load_fastf1_data.py --year 2025 --race Monaco --session R
 python src/data/build_all_tracks_dataset.py --year 2025 --session R
@@ -44,6 +46,8 @@ python src/models/train_global_model.py --year 2025 --target will_pit_next_3_lap
 # 4. Analysis & explainability (Phase 7–8)
 python src/analysis/track_comparison.py --year 2025
 python src/models/explain_model.py --year 2025
+python src/models/compare_weather.py --year 2025
+python src/models/evaluate_thresholds.py --year 2025
 
 # 5. Dashboard (Phase 9)
 streamlit run app/streamlit_app.py

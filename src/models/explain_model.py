@@ -220,7 +220,7 @@ def _write_report(report_path, fi, pi, shap_ok, race_metrics) -> None:
         lines.append(fi.head(10).to_markdown(index=False))
         lines.append("")
     if not pi.empty:
-        lines.append("## Top features (permutation importance, held-out aware)")
+        lines.append("## Top features (permutation importance, sample of all laps)")
         lines.append(pi.head(10).to_markdown(index=False))
         lines.append("")
 

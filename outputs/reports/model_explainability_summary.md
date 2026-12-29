@@ -16,7 +16,7 @@ This summarizes what drives the global `will_pit_next_3_laps` model. Predictions
 | compound_HARD         |     0.306482 | abs_coefficient |
 | laps_since_pit        |     0.287858 | abs_coefficient |
 
-## Top features (permutation importance, held-out aware)
+## Top features (permutation importance, sample of all laps)
 | feature                |   importance |         std |
 |:-----------------------|-------------:|------------:|
 | lap_percentage         |      0.14295 | 0.006495    |

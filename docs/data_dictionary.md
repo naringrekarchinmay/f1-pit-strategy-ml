@@ -79,7 +79,22 @@ Conventions:
 
 > Weather is saved to a separate per-race file (`weather.csv`) keyed by time, because
 > FastF1 weather samples are time-series and do not map one-to-one to laps. The lap
-> dataset stays lap-grained; weather can be joined later during feature engineering.
+> dataset stays lap-grained; feature engineering joins weather onto it.
+
+### Columns added to `model_ready_all_tracks.csv` by the weather join
+
+The join takes the latest reading from the same race at or before
+`lap_start_time_seconds`. The deployed model does not use these columns.
+
+| Column | Meaning | Type |
+|---|---|---|
+| `air_temp` | Air temperature (°C) at the joined reading | float |
+| `track_temp` | Track surface temperature (°C) | float |
+| `humidity` | Relative humidity (%) | float |
+| `rainfall` | 1 if rain was recorded, else 0 | float |
+| `wind_speed` | Wind speed (m/s) | float |
+| `weather_time_seconds` | Session time of the reading used (audit column, not a feature) | float |
+| `weather_status` | `joined`, `no_lap_start_time` or `no_prior_reading` | string |
 
 ## Metadata columns
 
