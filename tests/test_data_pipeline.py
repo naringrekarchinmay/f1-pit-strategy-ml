@@ -48,6 +48,7 @@ def _sample_laps(include_optional: bool = True) -> pd.DataFrame:
         "PitOutTime": [pd.NaT, pd.NaT, pd.NaT],
         "TrackStatus": ["1", "4", "1"],
         "Position": [1, 1, 3],
+        "LapStartTime": pd.to_timedelta(["0:05:00", "0:06:30", "0:05:05"]),
     }
     if include_optional:
         data["Sector1Time"] = pd.to_timedelta(["0:00:30", "0:00:31", "0:00:32"])
@@ -137,6 +138,16 @@ def test_no_duplicate_laps_per_driver():
     out = extract_lap_data(session, 2025, "Testland", "R")
     keys = ["year", "race_name", "driver", "lap_number"]
     assert not out.duplicated(subset=keys).any()
+
+
+def test_extract_lap_data_captures_lap_start_time():
+    # lap_start_time_seconds is the join key for weather data.
+    assert "lap_start_time_seconds" in STANDARD_LAP_COLUMNS
+    session = _FakeSession(_sample_laps())
+    out = extract_lap_data(session, 2025, "Testland", "R")
+    assert out["lap_start_time_seconds"].iloc[0] == 300.0  # 0:05:00
+    assert out["lap_start_time_seconds"].iloc[1] == 390.0  # 0:06:30
+    assert (out["lap_start_time_seconds"] >= 0).all()
 
 
 def test_relative_to_root_strips_absolute_prefix():

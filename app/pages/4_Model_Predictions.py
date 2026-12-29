@@ -39,6 +39,10 @@ st.caption(f"Model: {meta.get('best_model', 'n/a')} · target `will_pit_next_3_l
 races = sorted(data["race_name"].dropna().unique())
 race = st.selectbox("Race", races, index=races.index("Monaco") if "Monaco" in races else 0)
 race_df = data[data["race_name"] == race].copy()
+if race in meta.get("test_races", []):
+    st.caption(f"{race} was held out of training.")
+else:
+    st.caption(f"{race} was used to train the model, so this is not an out-of-sample test.")
 
 # Rebuild the feature matrix the same way training did.
 try:
@@ -90,5 +94,46 @@ if race_metrics.empty:
 else:
     st.dataframe(race_metrics, use_container_width=True)
     st.caption("Metrics are reported only for races held out of training (race-aware split).")
+
+st.subheader("Decision threshold (held-out test races)")
+thresholds = safe_read_csv(str(REPORTS_DIR / "threshold_test_by_race.csv"))
+if thresholds.empty:
+    st.info("No threshold file found. Run `python src/models/evaluate_thresholds.py`.")
+else:
+    st.dataframe(
+        thresholds[["race_name", "threshold_choice", "threshold", "precision", "recall", "f1"]]
+        .sort_values(["race_name", "threshold"]),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "The chosen threshold maximises F1 on out-of-fold predictions from training races only. "
+        "The charts above use 0.5."
+    )
+
+st.subheader("Calibration (held-out test races)")
+curve = safe_read_csv(str(REPORTS_DIR / "calibration_curve.csv"))
+summary = safe_read_csv(str(REPORTS_DIR / "calibration_summary.csv"))
+if curve.empty or summary.empty:
+    st.info("No calibration files found. Run `python src/models/evaluate_thresholds.py`.")
+else:
+    row = summary.iloc[0]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Brier score", f"{row['brier']:.3f}")
+    c2.metric("Brier, constant rate", f"{row['brier_constant_training_rate']:.3f}")
+    c3.metric("Mean predicted", f"{row['mean_predicted_probability']:.1%}")
+    c4.metric("Observed pit rate", f"{row['observed_positive_rate']:.1%}")
+    fig = px.line(
+        curve, x="mean_predicted", y="observed_rate", markers=True, hover_data=["n_laps"],
+        range_x=[0, 1], range_y=[0, 1],
+        labels={"mean_predicted": "Mean predicted probability", "observed_rate": "Observed pit rate"},
+    )
+    fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(dash="dash", color="#9BA1AC"))
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        "Lower Brier scores are better. The dashed line is perfect calibration. The model is "
+        "trained with balanced class weights, which inflates its probabilities: read them as "
+        "a ranking score, not as the chance of a pit stop."
+    )
 
 st.caption("Predictions are exploratory/educational, not professional strategy advice.")

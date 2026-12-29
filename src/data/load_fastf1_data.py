@@ -61,6 +61,7 @@ STANDARD_LAP_COLUMNS: list[str] = [
     # timing
     "lap_time",
     "lap_time_seconds",
+    "lap_start_time_seconds",
     "sector_1_time",
     "sector_2_time",
     "sector_3_time",
@@ -332,6 +333,8 @@ def extract_lap_data(session, year: int, race_name: str, session_type: str) -> p
 
     out["lap_time"] = _safe_column(laps, "LapTime").astype("string")
     out["lap_time_seconds"] = _timedelta_to_seconds(_safe_column(laps, "LapTime"))
+    # Session-time at which the lap started; the join key for weather data.
+    out["lap_start_time_seconds"] = _timedelta_to_seconds(_safe_column(laps, "LapStartTime"))
     out["sector_1_time"] = _timedelta_to_seconds(_safe_column(laps, "Sector1Time"))
     out["sector_2_time"] = _timedelta_to_seconds(_safe_column(laps, "Sector2Time"))
     out["sector_3_time"] = _timedelta_to_seconds(_safe_column(laps, "Sector3Time"))

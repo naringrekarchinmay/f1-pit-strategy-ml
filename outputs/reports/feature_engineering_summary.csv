@@ -9,6 +9,7 @@ team,object,identifier_or_raw,0
 lap_number,float64,feature,0
 lap_time,object,excluded_leakage,352
 lap_time_seconds,float64,identifier_or_raw,352
+lap_start_time_seconds,float64,identifier_or_raw,0
 sector_1_time,float64,identifier_or_raw,515
 sector_2_time,float64,identifier_or_raw,50
 sector_3_time,float64,identifier_or_raw,53
@@ -40,4 +41,11 @@ is_vsc,int64,feature,0
 is_green_flag,int64,feature,0
 position_change,float64,feature,0
 will_pit_next_3_laps,int64,target,0
+air_temp,float64,optional_weather_feature,0
+track_temp,float64,optional_weather_feature,0
+humidity,float64,optional_weather_feature,0
+rainfall,float64,optional_weather_feature,0
+wind_speed,float64,optional_weather_feature,0
+weather_time_seconds,float64,identifier_or_raw,0
+weather_status,object,identifier_or_raw,0
 feature_built_at,object,identifier_or_raw,0

@@ -9,9 +9,9 @@ Design notes
 * Every feature is computed from **current-or-past** lap information only.
   Columns that reveal the future or the target directly are listed in
   :data:`LEAKAGE_COLUMNS` and are never used as model features.
-* Weather columns are *not* present in ``laps_all_tracks.csv`` (FastF1 weather
-  is a separate time series saved per race), so they are not included here; the
-  dataset is honestly "model-ready" only for the lap-grained features below.
+* Weather comes from each race's ``weather.csv`` time series. A lap gets the
+  latest reading at or before its start, never a later one. The weather columns
+  are kept out of :data:`FEATURE_COLUMNS`: the deployed model does not use them.
 
 CLI::
 
@@ -21,12 +21,17 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.data.load_fastf1_data import normalize_race_name  # noqa: E402
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 REPORTS_DIR = PROJECT_ROOT / "outputs" / "reports"
 
@@ -80,6 +85,9 @@ FEATURE_COLUMNS = [
     # categorical (encoded downstream)
     "compound",
 ]
+
+# Opt-in weather features, compared in src/models/compare_weather.py.
+WEATHER_COLUMNS = ["air_temp", "track_temp", "humidity", "rainfall", "wind_speed"]
 
 _GROUP_KEYS = ["year", "race_name", "driver"]
 
@@ -237,6 +245,63 @@ def create_pit_window_target(df: pd.DataFrame, window_laps: int = 3) -> pd.DataF
     return df
 
 
+def load_weather(year_dir: str | Path, race_names) -> pd.DataFrame:
+    """Concatenate ``<year_dir>/<race>/weather.csv`` for the given races."""
+    frames = []
+    for race in race_names:
+        path = Path(year_dir) / normalize_race_name(race) / "weather.csv"
+        if not path.is_file():
+            raise FileNotFoundError(f"Weather file not found for {race}: {path}")
+        frames.append(pd.read_csv(path))
+    return pd.concat(frames, ignore_index=True)
+
+
+def add_weather_features(df: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
+    """Join the latest same-race weather reading at or before each lap start.
+
+    Laps that cannot be joined keep NaN weather and say why in
+    ``weather_status``. ``weather_time_seconds`` records the reading used.
+    """
+    readings = weather.assign(
+        weather_time_seconds=pd.to_timedelta(weather["time"]).dt.total_seconds(),
+        rainfall=weather["rainfall"].astype("boolean").astype("Float64").astype(float),
+    )
+    readings = readings.dropna(subset=["weather_time_seconds"]).sort_values(
+        "weather_time_seconds"
+    )[["year", "race_name", "weather_time_seconds", *WEATHER_COLUMNS]]
+
+    laps = df[["year", "race_name", "lap_start_time_seconds"]].assign(_row=range(len(df)))
+    # merge_asof rejects null keys, so laps without a start time are left out here.
+    timed = laps.dropna(subset=["lap_start_time_seconds"]).sort_values("lap_start_time_seconds")
+    joined = pd.merge_asof(
+        timed.astype({"lap_start_time_seconds": float}),
+        readings,
+        left_on="lap_start_time_seconds",
+        right_on="weather_time_seconds",
+        by=["year", "race_name"],
+        direction="backward",
+    ).set_index("_row").reindex(range(len(df)))
+
+    df = df.copy()
+    for col in [*WEATHER_COLUMNS, "weather_time_seconds"]:
+        df[col] = joined[col].to_numpy()
+    df["weather_status"] = "joined"
+    df.loc[df["weather_time_seconds"].isna(), "weather_status"] = "no_prior_reading"
+    df.loc[df["lap_start_time_seconds"].isna(), "weather_status"] = "no_lap_start_time"
+    return df
+
+
+def _weather_join_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """Per-race counts of joined and unjoined laps, plus the oldest reading used."""
+    counts = pd.crosstab(df["race_name"], df["weather_status"]).reindex(
+        columns=["joined", "no_lap_start_time", "no_prior_reading"], fill_value=0
+    )
+    age = df["lap_start_time_seconds"] - df["weather_time_seconds"]
+    counts.insert(0, "n_laps", df.groupby("race_name").size())
+    counts["max_reading_age_seconds"] = age.groupby(df["race_name"]).max().round(3)
+    return counts.reset_index()
+
+
 # --------------------------------------------------------------------------- #
 # Orchestration
 # --------------------------------------------------------------------------- #
@@ -248,6 +313,8 @@ def _feature_summary(df: pd.DataFrame) -> pd.DataFrame:
             role = "target"
         elif col in FEATURE_COLUMNS:
             role = "feature"
+        elif col in WEATHER_COLUMNS:
+            role = "optional_weather_feature"
         elif col in LEAKAGE_COLUMNS:
             role = "excluded_leakage"
         else:
@@ -278,6 +345,9 @@ def build_model_ready_dataset(
     df = add_position_features(df)
     df = create_pit_window_target(df, window_laps=target_window)
 
+    weather = load_weather(Path(input_path).parent, df["race_name"].unique())
+    df = add_weather_features(df, weather)
+
     df["feature_built_at"] = datetime.now(timezone.utc).isoformat()
 
     output_path = Path(output_path)
@@ -289,6 +359,10 @@ def build_model_ready_dataset(
     summary_path = REPORTS_DIR / "feature_engineering_summary.csv"
     _feature_summary(df).to_csv(summary_path, index=False)
     logger.info("Saved feature summary -> %s", summary_path)
+
+    weather_path = REPORTS_DIR / "weather_join_summary.csv"
+    _weather_join_summary(df).to_csv(weather_path, index=False)
+    logger.info("Weather join: %s -> %s", df["weather_status"].value_counts().to_dict(), weather_path)
 
     balance = df[TARGET_COLUMN].value_counts(normalize=True).to_dict()
     logger.info(

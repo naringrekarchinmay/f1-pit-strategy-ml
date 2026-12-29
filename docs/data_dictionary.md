@@ -32,6 +32,7 @@ Conventions:
 |---|---|---|---|---|---|
 | `lap_time` | Lap time as a string (HH:MM:SS.sss) | string | Required | raw (`LapTime`) | Indirect (use seconds) |
 | `lap_time_seconds` | Lap time in seconds | float | Required | derived (`LapTime.total_seconds()`) | Yes (target) |
+| `lap_start_time_seconds` | Session time (seconds) at which the lap started; join key for weather | float | Required (NA if absent) | derived (`LapStartTime`) | Indirect (weather join) |
 | `sector_1_time` | Sector 1 time in seconds | float | Required (NA if absent) | derived (`Sector1Time`) | Yes |
 | `sector_2_time` | Sector 2 time in seconds | float | Required (NA if absent) | derived (`Sector2Time`) | Yes |
 | `sector_3_time` | Sector 3 time in seconds | float | Required (NA if absent) | derived (`Sector3Time`) | Yes |
@@ -78,7 +79,22 @@ Conventions:
 
 > Weather is saved to a separate per-race file (`weather.csv`) keyed by time, because
 > FastF1 weather samples are time-series and do not map one-to-one to laps. The lap
-> dataset stays lap-grained; weather can be joined later during feature engineering.
+> dataset stays lap-grained; feature engineering joins weather onto it.
+
+### Columns added to `model_ready_all_tracks.csv` by the weather join
+
+The join takes the latest reading from the same race at or before
+`lap_start_time_seconds`. The deployed model does not use these columns.
+
+| Column | Meaning | Type |
+|---|---|---|
+| `air_temp` | Air temperature (°C) at the joined reading | float |
+| `track_temp` | Track surface temperature (°C) | float |
+| `humidity` | Relative humidity (%) | float |
+| `rainfall` | 1 if rain was recorded, else 0 | float |
+| `wind_speed` | Wind speed (m/s) | float |
+| `weather_time_seconds` | Session time of the reading used (audit column, not a feature) | float |
+| `weather_status` | `joined`, `no_lap_start_time` or `no_prior_reading` | string |
 
 ## Metadata columns
 
