@@ -80,11 +80,12 @@ def load_model_ready(path: str | Path) -> pd.DataFrame:
     return df
 
 
-def select_features(df: pd.DataFrame):
+def select_features(df: pd.DataFrame, extra_features=()):
     """Return ``(X, y, feature_names)`` using only safe, leakage-free features.
 
     Numeric features are kept as-is; ``compound`` is one-hot encoded. Rows with a
-    missing target are dropped. Returns a numeric feature matrix ready for sklearn.
+    missing target are dropped. ``extra_features`` are opt-in numeric columns whose
+    missing values are left as NaN for the caller to impute. Returns a numeric feature matrix ready for sklearn.
     """
     df = df.copy()
     if TARGET_COLUMN not in df.columns:
@@ -102,6 +103,8 @@ def select_features(df: pd.DataFrame):
     for col in numeric_feats:
         X[col] = pd.to_numeric(X[col], errors="coerce")
     X = X.fillna(0)
+    for col in extra_features:
+        X[col] = pd.to_numeric(df[col], errors="coerce")
 
     # One-hot encode present categorical features.
     for cat in CATEGORICAL_FEATURES:
@@ -130,7 +133,7 @@ def build_models() -> dict:
             ]
         ),
         "random_forest": RandomForestClassifier(
-            n_estimators=200, random_state=42, n_jobs=-1, class_weight="balanced"
+            n_estimators=200, random_state=42, n_jobs=2, class_weight="balanced"
         ),
         "gradient_boosting": GradientBoostingClassifier(random_state=42),
     }

@@ -89,7 +89,7 @@ def permutation_feature_importance(model, X, y, sample: int = 4000) -> pd.DataFr
         ys = y.loc[Xs.index]
     else:
         Xs, ys = X, y
-    result = permutation_importance(model, Xs, ys, n_repeats=5, random_state=42, n_jobs=-1)
+    result = permutation_importance(model, Xs, ys, n_repeats=5, random_state=42, n_jobs=2)
     out = pd.DataFrame(
         {"feature": list(X.columns), "importance": result.importances_mean,
          "std": result.importances_std}
