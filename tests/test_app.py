@@ -46,3 +46,19 @@ def test_page_renders_without_errors(page, monkeypatch):
     app = AppTest.from_file(str(PROJECT_ROOT / "app" / page), default_timeout=60).run()
     assert not app.exception
     assert not app.error
+
+
+def test_replay_data_keeps_every_driver_lap_and_stop(monkeypatch):
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "app"))
+    import pandas as pd
+    from _night import replay_data
+
+    laps = pd.DataFrame({
+        "driver": ["AAA", "AAA", "BBB"], "team": "T", "lap_number": [2.0, 1.0, 1.0], "position": [1.0, 2.0, None],
+        "compound": ["HARD", "MEDIUM", None], "tyre_life": [1.0, 9.0, 3.0], "pit_probability": [0.034, 0.62, 0.5],
+        "pit_in_time": [None, "0 days 01:00:00", None],
+    })
+    assert replay_data("Test", laps) == {"name": "Test", "laps": 2, "drivers": [
+        {"code": "AAA", "team": "T", "lap": [1, 2], "pos": [2, 1], "tyre": "MH", "life": [9, 1], "score": [62, 3], "pit": [1]},
+        {"code": "BBB", "team": "T", "lap": [1], "pos": [None], "tyre": "U", "life": [3], "score": [50], "pit": []},
+    ]}

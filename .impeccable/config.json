@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "design/demos/poster.html"
+        ],
+        "createdAt": "2026-12-31T02:46:36.323Z",
+        "reason": "Claude decided: .panel and .bar are full-bleed with padding var(--pad), clamp(16px,4vw,60px), which the detector does not resolve; insets seen in screenshots at 375, 768 and 1280"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "app/night/theme.css"
+        ],
+        "createdAt": "2026-12-31T02:57:46.398Z",
+        "reason": "Claude decided: the flagged nav link sets border-radius:0, so its underline has no rounded corners to clash with"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "app/night/replay.html"
+        ],
+        "createdAt": "2026-12-31T02:57:46.413Z",
+        "reason": "Claude decided: .deck is full-bleed with padding var(--pad), clamp(16px,4vw,56px), which the detector does not resolve; insets seen in screenshots at 375, 768 and 1280"
+      }
+    ]
+  }
+}

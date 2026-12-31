@@ -4,23 +4,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from html import escape
+
+import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from _shared import inject_theme, load_laps
+from _night import RED, YELLOW, chart, deck, hero
+from _shared import load_laps
 
-inject_theme()
-st.title("Strategy Comparison")
+hero("Two races, side by side", "How stops, stint lengths and tyre choices differ from one track to another.")
 
 laps = load_laps()
 if laps.empty:
     st.info("Combined laps dataset not found. Run the Phase 4 builder first.")
     st.stop()
-
-races = sorted(laps["race_name"].dropna().unique())
-c1, c2 = st.columns(2)
-race_a = c1.selectbox("Race A", races, index=0)
-race_b = c2.selectbox("Race B", races, index=min(1, len(races) - 1))
 
 
 def _summary(df):
@@ -35,40 +33,54 @@ def _summary(df):
     }
 
 
-da = laps[laps["race_name"] == race_a]
-db = laps[laps["race_name"] == race_b]
-sa, sb = _summary(da), _summary(db)
+with deck():
+    races = sorted(laps["race_name"].dropna().unique())
+    c1, c2 = st.columns(2)
+    race_a = c1.selectbox("Race A", races, index=0)
+    race_b = c2.selectbox("Race B", races, index=min(1, len(races) - 1))
 
-st.subheader("Key strategy metrics")
-m1, m2, m3 = st.columns(3)
-m1.metric("Avg pit stops", sa["avg_pit_stops"], delta=round(sa["avg_pit_stops"] - sb["avg_pit_stops"], 2))
-m2.metric("Avg stint length", sa["avg_stint_length"], delta=round(sa["avg_stint_length"] - sb["avg_stint_length"], 2))
-m3.metric("Pit under SC/VSC", sa["pit_under_sc_vsc_share"], delta=round(sa["pit_under_sc_vsc_share"] - sb["pit_under_sc_vsc_share"], 2))
-st.caption(f"Deltas are {race_a} minus {race_b}.")
+    COLORS = {race_b: YELLOW, race_a: RED}
+    da = laps[laps["race_name"] == race_a]
+    db = laps[laps["race_name"] == race_b]
+    sa, sb = _summary(da), _summary(db)
 
-st.subheader("Pit-in lap distribution")
-for label, df in [(race_a, da), (race_b, db)]:
-    if "pit_in_time" in df:
-        pits = df[df["pit_in_time"].notna()]
-        if not pits.empty:
-            st.plotly_chart(
-                px.histogram(pits, x="lap_number", nbins=20, title=f"{label}: pit-in laps"),
-                use_container_width=True,
-            )
+    st.subheader("Key strategy metrics")
+    rows = ""
+    for label, key in [
+        ("Stops per driver who stopped", "avg_pit_stops"),
+        ("Laps per stint", "avg_stint_length"),
+        ("Share of stops under safety car", "pit_under_sc_vsc_share"),
+    ]:
+        top = max(sa[key], sb[key]) or 1
+        rows += f"<span>{label}</span>"
+        for race, value, color in [(race_a, sa[key], RED), (race_b, sb[key], YELLOW)]:
+            shown = f"{value:.0%}" if key.endswith("share") else f"{value:.2f}"
+            rows += (f'<div><i><s style="width:{value / top:.1%};background:{color}"></s></i>'
+                     f"<em><b>{shown}</b> {escape(race)}</em></div>")
+    st.html(f'<div class="versus">{rows}</div>')
 
-st.subheader("Compound usage")
-comp = []
-for label, df in [(race_a, da), (race_b, db)]:
-    if "compound" in df:
-        u = df["compound"].value_counts(normalize=True).reset_index()
-        u.columns = ["compound", "share"]
-        u["race"] = label
-        comp.append(u)
-if comp:
-    import pandas as pd
+    st.subheader("When drivers stopped")
+    both = pd.concat([da.assign(race=race_a), db.assign(race=race_b)] if race_a != race_b else [da.assign(race=race_a)])
+    pits = both[both["pit_in_time"].notna()] if "pit_in_time" in both else both.iloc[0:0]
+    if pits.empty:
+        st.write("No pit stops recorded for these races.")
+    else:
+        chart(px.histogram(
+            pits, x="lap_number", color="race", facet_row="race", nbins=40, color_discrete_map=COLORS,
+            labels={"lap_number": "Pit-in lap"},
+        ).for_each_annotation(lambda a: a.update(text="")).update_yaxes(title_text="Stops").update_layout(height=420))
 
-    comp_df = pd.concat(comp, ignore_index=True)
-    st.plotly_chart(
-        px.bar(comp_df, x="compound", y="share", color="race", barmode="group"),
-        use_container_width=True,
-    )
+    st.subheader("Compound usage")
+    comp = []
+    for label, df in [(race_a, da), (race_b, db)]:
+        if "compound" in df:
+            u = df["compound"].value_counts(normalize=True).reset_index()
+            u.columns = ["compound", "share"]
+            u["race"] = label
+            comp.append(u)
+    if comp:
+        comp_df = pd.concat(comp, ignore_index=True)
+        chart(px.bar(
+            comp_df, x="compound", y="share", color="race", barmode="group", color_discrete_map=COLORS,
+            labels={"compound": "", "share": "Share of laps"},
+        ).update_yaxes(tickformat=".0%"))

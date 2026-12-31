@@ -1,46 +1,57 @@
-"""Page 5: Explainability — feature importance, SHAP, and summary."""
+"""Page 5: Explainability: feature importance, SHAP, and summary."""
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import pandas as pd
+import plotly.express as px
 import streamlit as st
 
-from _shared import FIGURES_DIR, REPORTS_DIR, inject_theme
+from _night import BLUE, YELLOW, chart, deck, hero
+from _shared import FIGURES_DIR, REPORTS_DIR
 
-inject_theme()
-st.title("Explainability")
+hero("What drives the score", "Which facts about a lap push the pit score up or down.")
 
-EXPL_DIR = FIGURES_DIR / "explainability"
+SHAP = FIGURES_DIR / "explainability" / "shap_summary.png"
+REPORT = REPORTS_DIR / "model_explainability_summary.md"
 
-st.markdown(
-    "What drives the `will_pit_next_3_laps` predictions. "
-    "Run `python src/models/explain_model.py --year 2025` to (re)generate these artifacts."
-)
 
-figures = [
-    ("Global feature importance", EXPL_DIR / "global_feature_importance.png"),
-    ("Permutation importance", EXPL_DIR / "permutation_importance.png"),
-    ("SHAP summary", EXPL_DIR / "shap_summary.png"),
-]
+def report_table(text: str, heading: str) -> pd.DataFrame:
+    """Read the Markdown table under a heading that starts with ``heading``."""
+    found = re.search(rf"## {re.escape(heading)}[^\n]*\n((?:\|[^\n]*\n)+)", text)
+    if not found:
+        return pd.DataFrame()
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in found.group(1).splitlines()]
+    table = pd.DataFrame(rows[2:], columns=rows[0])
+    return table.assign(importance=pd.to_numeric(table["importance"]))
 
-shown = False
-for title, path in figures:
-    if path.is_file():
-        st.subheader(title)
-        st.image(str(path), use_container_width=True)
-        shown = True
 
-if not shown:
-    st.info("No explainability figures found yet.")
-
-st.subheader("Explainability summary")
-report = REPORTS_DIR / "model_explainability_summary.md"
-if report.is_file():
-    text = report.read_text()
-    # The report ends with a "## Figures" list of file paths — useful in the
-    # standalone .md, but redundant here since the images render above.
-    text = text.split("## Figures")[0].rstrip()
-    st.markdown(text)
-else:
-    st.info("Explainability summary report not found.")
+with deck():
+    text = REPORT.read_text() if REPORT.is_file() else ""
+    if not text:
+        st.info("No explainability report found. Run `python src/models/explain_model.py --year 2025`.")
+    for column, title, heading, color, note in zip(
+        st.columns(2),
+        ("Weight in the model", "Loss when shuffled"),
+        ("Top features (native importance)", "Top features (permutation importance"),
+        (BLUE, YELLOW),
+        ("Size of each coefficient, ignoring its direction.", "How much worse the model gets when one feature is scrambled."),
+    ):
+        table = report_table(text, heading)
+        if table.empty:
+            continue
+        with column:
+            st.subheader(title)
+            st.caption(note)
+            fig = px.bar(table[::-1], x="importance", y="feature", labels={"importance": "", "feature": ""})
+            chart(fig.update_traces(marker_color=color).update_layout(height=420, margin=dict(l=170, t=12)))
+    if SHAP.is_file():
+        st.subheader("SHAP summary")
+        st.caption("Each dot is one lap. Dots to the right raised the score; red dots had a high value for that feature.")
+        st.image(str(SHAP))
+    if "## Answers" in text:
+        st.subheader("Answers to key questions")
+        # The report ends with a list of figure paths, which is redundant here.
+        st.markdown(text.split("## Answers to key questions")[1].split("## Figures")[0])

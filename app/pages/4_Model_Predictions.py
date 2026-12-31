@@ -7,17 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import plotly.express as px
 import streamlit as st
 
+from _night import RED, YELLOW, chart, deck, facts, replay
 from _shared import (
     REPORTS_DIR,
-    inject_theme,
     load_metadata,
     load_model,
     load_model_ready,
     safe_read_csv,
 )
-
-inject_theme()
-st.title("Model Predictions")
 
 model = load_model()
 data = load_model_ready()
@@ -33,16 +30,15 @@ if model is None or data.empty:
     st.stop()
 
 features = meta.get("features", [])
-st.caption(f"Model: {meta.get('best_model', 'n/a')} · target `will_pit_next_3_laps` · "
-           f"{meta.get('validation', '')}")
-
 races = sorted(data["race_name"].dropna().unique())
-race = st.selectbox("Race", races, index=races.index("Monaco") if "Monaco" in races else 0)
+# The home page's season chart leaves its pick in session state.
+if st.session_state.get("race") not in races:
+    st.session_state["race"] = "Abu Dhabi" if "Abu Dhabi" in races else races[0]
+with st.container(key="stage"):
+    left, right = st.columns([3, 1])
+    left.title("Race replay")
+    race = right.selectbox("Race", races, key="race")
 race_df = data[data["race_name"] == race].copy()
-if race in meta.get("test_races", []):
-    st.caption(f"{race} was held out of training.")
-else:
-    st.caption(f"{race} was used to train the model, so this is not an out-of-sample test.")
 
 # Rebuild the feature matrix the same way training did.
 try:
@@ -55,85 +51,99 @@ try:
     pred = (proba >= 0.5).astype(int)
     race_df = race_df.reset_index(drop=True)
     race_df["pit_probability"] = proba
+    race_df["pit_score"] = proba * 100
     race_df["predicted_pit"] = pred
 except Exception as exc:  # noqa: BLE001
     st.error(f"Could not score this race: {exc}")
     st.stop()
 
-st.subheader("Predicted pit probability by lap")
-drivers = sorted(race_df["driver"].dropna().unique())
-sel = st.multiselect("Drivers", drivers, default=drivers[:4])
-if sel:
-    st.plotly_chart(
-        px.line(
-            race_df[race_df["driver"].isin(sel)],
-            x="lap_number", y="pit_probability", color="driver",
-            labels={"pit_probability": "P(pit ≤ 3 laps)", "lap_number": "Lap"},
-        ),
-        use_container_width=True,
-    )
+replay(race, race_df)
 
-st.subheader("Actual vs predicted pit windows")
-if "will_pit_next_3_laps" in race_df:
-    cm = race_df.groupby(["will_pit_next_3_laps", "predicted_pit"]).size().reset_index(name="count")
-    st.plotly_chart(
-        px.bar(cm, x="will_pit_next_3_laps", y="count", color="predicted_pit", barmode="group",
-               labels={"will_pit_next_3_laps": "Actual (pit ≤3)", "predicted_pit": "Predicted"}),
-        use_container_width=True,
-    )
+with deck():
+    if race in meta.get("test_races", []):
+        st.write(f"**{race} was held out of training**, so these scores are a fair test.")
+    else:
+        st.write(f"**{race} was used to train the model**, so this is not an out-of-sample test.")
+    st.caption(f"Model: {meta.get('best_model', 'n/a')} · target `will_pit_next_3_laps` · "
+               f"{meta.get('validation', '')}")
 
-st.subheader("Driver-level prediction table")
-cols = [c for c in ["driver", "lap_number", "compound", "tyre_life", "pit_probability",
-                    "predicted_pit", "will_pit_next_3_laps"] if c in race_df.columns]
-st.dataframe(race_df[cols].sort_values(["driver", "lap_number"]), use_container_width=True)
+    st.subheader("Compare drivers")
+    drivers = sorted(race_df["driver"].dropna().unique())
+    sel = st.multiselect("Drivers", drivers, default=drivers[:4])
+    if sel:
+        chart(
+            px.line(
+                race_df[race_df["driver"].isin(sel)],
+                x="lap_number", y="pit_score", color="driver", range_y=[0, 100],
+                labels={"pit_score": "Pit score", "lap_number": "Lap"},
+            )
+        )
 
-st.subheader("Race-level model performance (held-out test races)")
-race_metrics = safe_read_csv(str(REPORTS_DIR / "race_level_model_metrics.csv"))
-if race_metrics.empty:
-    st.info("No race-level metrics file found.")
-else:
-    st.dataframe(race_metrics, use_container_width=True)
-    st.caption("Metrics are reported only for races held out of training (race-aware split).")
+    st.subheader("Actual vs predicted pit windows")
+    if "will_pit_next_3_laps" in race_df:
+        cm = race_df.groupby(["will_pit_next_3_laps", "predicted_pit"]).size().reset_index(name="count")
+        cm["actual"] = cm["will_pit_next_3_laps"].map({0: "No stop followed", 1: "Stop within 3 laps"})
+        cm["model"] = cm["predicted_pit"].map({0: "Model said no stop", 1: "Model said stop"})
+        chart(px.bar(
+            cm, x="actual", y="count", color="model", barmode="group", text="count",
+            color_discrete_map={"Model said no stop": "#5871B8", "Model said stop": RED},
+            labels={"actual": "", "count": "Laps", "model": ""},
+        ))
 
-st.subheader("Decision threshold (held-out test races)")
-thresholds = safe_read_csv(str(REPORTS_DIR / "threshold_test_by_race.csv"))
-if thresholds.empty:
-    st.info("No threshold file found. Run `python src/models/evaluate_thresholds.py`.")
-else:
-    st.dataframe(
-        thresholds[["race_name", "threshold_choice", "threshold", "precision", "recall", "f1"]]
-        .sort_values(["race_name", "threshold"]),
-        use_container_width=True,
-        hide_index=True,
-    )
-    st.caption(
-        "The chosen threshold maximises F1 on out-of-fold predictions from training races only. "
-        "The charts above use 0.5."
-    )
+    st.subheader("Driver-level prediction table")
+    cols = [c for c in ["driver", "lap_number", "compound", "tyre_life", "pit_probability",
+                        "predicted_pit", "will_pit_next_3_laps"] if c in race_df.columns]
+    st.dataframe(race_df[cols].sort_values(["driver", "lap_number"]), use_container_width=True, hide_index=True)
 
-st.subheader("Calibration (held-out test races)")
-curve = safe_read_csv(str(REPORTS_DIR / "calibration_curve.csv"))
-summary = safe_read_csv(str(REPORTS_DIR / "calibration_summary.csv"))
-if curve.empty or summary.empty:
-    st.info("No calibration files found. Run `python src/models/evaluate_thresholds.py`.")
-else:
-    row = summary.iloc[0]
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Brier score", f"{row['brier']:.3f}")
-    c2.metric("Brier, constant rate", f"{row['brier_constant_training_rate']:.3f}")
-    c3.metric("Mean predicted", f"{row['mean_predicted_probability']:.1%}")
-    c4.metric("Observed pit rate", f"{row['observed_positive_rate']:.1%}")
-    fig = px.line(
-        curve, x="mean_predicted", y="observed_rate", markers=True, hover_data=["n_laps"],
-        range_x=[0, 1], range_y=[0, 1],
-        labels={"mean_predicted": "Mean predicted probability", "observed_rate": "Observed pit rate"},
-    )
-    fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(dash="dash", color="#9BA1AC"))
-    st.plotly_chart(fig, use_container_width=True)
-    st.caption(
-        "Lower Brier scores are better. The dashed line is perfect calibration. The model is "
-        "trained with balanced class weights, which inflates its probabilities: read them as "
-        "a ranking score, not as the chance of a pit stop."
-    )
+    st.subheader("Race-level model performance (held-out test races)")
+    race_metrics = safe_read_csv(str(REPORTS_DIR / "race_level_model_metrics.csv"))
+    if race_metrics.empty:
+        st.info("No race-level metrics file found.")
+    else:
+        st.dataframe(race_metrics, use_container_width=True, hide_index=True)
+        st.caption("Metrics are reported only for races held out of training (race-aware split).")
 
-st.caption("Predictions are exploratory/educational, not professional strategy advice.")
+    st.subheader("Decision threshold (held-out test races)")
+    thresholds = safe_read_csv(str(REPORTS_DIR / "threshold_test_by_race.csv"))
+    if thresholds.empty:
+        st.info("No threshold file found. Run `python src/models/evaluate_thresholds.py`.")
+    else:
+        st.dataframe(
+            thresholds[["race_name", "threshold_choice", "threshold", "precision", "recall", "f1"]]
+            .sort_values(["race_name", "threshold"]),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.caption(
+            "The chosen threshold maximises F1 on out-of-fold predictions from training races only. "
+            "The charts above use 0.5."
+        )
+
+    st.subheader("Calibration (held-out test races)")
+    curve = safe_read_csv(str(REPORTS_DIR / "calibration_curve.csv"))
+    summary = safe_read_csv(str(REPORTS_DIR / "calibration_summary.csv"))
+    if curve.empty or summary.empty:
+        st.info("No calibration files found. Run `python src/models/evaluate_thresholds.py`.")
+    else:
+        row = summary.iloc[0]
+        facts({
+            "Brier score": f"{row['brier']:.3f}",
+            "Brier, constant rate": f"{row['brier_constant_training_rate']:.3f}",
+            "Mean predicted": f"{row['mean_predicted_probability']:.1%}",
+            "Observed pit rate": f"{row['observed_positive_rate']:.1%}",
+        })
+        fig = px.line(
+            curve, x="mean_predicted", y="observed_rate", markers=True, hover_data=["n_laps"],
+            range_x=[0, 1], range_y=[0, 1],
+            labels={"mean_predicted": "Mean predicted probability", "observed_rate": "Observed pit rate"},
+        )
+        fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(dash="dash", color="#A9B7DA"))
+        fig.update_traces(line_color=YELLOW)
+        chart(fig)
+        st.caption(
+            "Lower Brier scores are better. The dashed line is perfect calibration. The model is "
+            "trained with balanced class weights, which inflates its probabilities: read them as "
+            "a ranking score, not as the chance of a pit stop."
+        )
+
+    st.caption("Predictions are exploratory/educational, not professional strategy advice.")
