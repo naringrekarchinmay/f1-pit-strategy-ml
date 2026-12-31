@@ -36,7 +36,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import GroupShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit, LeaveOneGroupOut, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -139,12 +139,34 @@ def build_models() -> dict:
     }
 
 
+def calibrate_logistic(model: Pipeline, X, y, races) -> Pipeline:
+    """Rescale a fitted logistic pipeline so its scores read as chances.
+
+    Balanced class weights inflate the scores. This fits a sigmoid to scores for
+    races the model had not seen (leaving one race out at a time), then folds its
+    slope and offset into the model's own weights, so the ranking does not change.
+    """
+    unseen = cross_val_predict(model, X, y, groups=races, cv=LeaveOneGroupOut(),
+                               method="decision_function")
+    sigmoid = LogisticRegression(C=1e6).fit(unseen.reshape(-1, 1), y)
+    slope, offset = sigmoid.coef_[0, 0], sigmoid.intercept_[0]
+    clf = model.named_steps["clf"]
+    clf.coef_ = clf.coef_ * slope
+    clf.intercept_ = clf.intercept_ * slope + offset
+    return model
+
+
 # --------------------------------------------------------------------------- #
 # Evaluation
 # --------------------------------------------------------------------------- #
-def evaluate(model, X_test, y_test) -> dict:
-    """Compute classification metrics; roc_auc guarded for predict_proba."""
-    preds = model.predict(X_test)
+def evaluate(model, X_test, y_test, threshold: float | None = None) -> dict:
+    """Compute classification metrics; roc_auc guarded for predict_proba.
+
+    ``threshold`` is the lowest score that counts as an alert (default: the
+    model's own ``predict``).
+    """
+    preds = (model.predict(X_test) if threshold is None
+             else (model.predict_proba(X_test)[:, 1] >= threshold).astype(int))
     metrics = {
         "accuracy": accuracy_score(y_test, preds),
         "precision": precision_score(y_test, preds, zero_division=0),
@@ -197,10 +219,10 @@ def _plot_model_comparison(all_metrics: dict, path: Path) -> None:
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
-def _race_level_metrics(model, X_test, y_test, race_test) -> pd.DataFrame:
+def _race_level_metrics(model, X_test, y_test, race_test, threshold: float) -> pd.DataFrame:
     rows = []
     df = pd.DataFrame({"race_name": race_test.values, "y": y_test.values})
-    df["pred"] = model.predict(X_test)
+    df["pred"] = (model.predict_proba(X_test)[:, 1] >= threshold).astype(int)
     for race, g in df.groupby("race_name"):
         rows.append(
             {
@@ -251,6 +273,16 @@ def train_global_model(input_path: str | Path, target: str, output_dir: str | Pa
     best_name = max(all_metrics, key=lambda n: all_metrics[n]["f1"])
     best_model = fitted[best_name]
     logger.info("Best model by F1: %s", best_name)
+    if best_name != "logistic_regression":
+        raise NotImplementedError(f"No calibration step for {best_name}; see calibrate_logistic.")
+
+    # The three baselines are compared as fitted. Only the deployed model is calibrated.
+    calibrate_logistic(best_model, X_train, y_train, groups.iloc[train_idx])
+    # A calibrated score rarely passes 0.5, so an alert means "more likely than usual".
+    alert_threshold = float(y_train.mean())
+    deployed = evaluate(best_model, X_test, y_test, alert_threshold)
+    logger.info("Deployed (calibrated, alert at %.3f): %s", alert_threshold,
+                {k: round(v, 4) for k, v in deployed.items()})
 
     # Persist artifacts.
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -261,6 +293,8 @@ def train_global_model(input_path: str | Path, target: str, output_dir: str | Pa
     metadata = {
         "target": TARGET_COLUMN,
         "best_model": best_name,
+        "calibration": "sigmoid, fitted on leave-one-race-out scores from the training races",
+        "alert_threshold": alert_threshold,
         "features": feature_names,
         "validation": "GroupShuffleSplit(test_size=0.25) on race_name (race-aware)",
         "class_balance": y.value_counts(normalize=True).round(4).to_dict(),
@@ -276,11 +310,13 @@ def train_global_model(input_path: str | Path, target: str, output_dir: str | Pa
     metrics_df = pd.DataFrame(all_metrics).T.reset_index().rename(columns={"index": "model"})
     metrics_df.to_csv(REPORTS_DIR / "global_model_metrics.csv", index=False)
 
-    race_df = _race_level_metrics(best_model, X_test, y_test, race_test)
+    race_df = _race_level_metrics(best_model, X_test, y_test, race_test, alert_threshold)
     race_df.insert(0, "model", best_name)
+    pd.DataFrame([{"model": best_name, "alert_threshold": alert_threshold, **deployed}]).to_csv(
+        REPORTS_DIR / "deployed_model_metrics.csv", index=False)
     race_df.to_csv(REPORTS_DIR / "race_level_model_metrics.csv", index=False)
 
-    _plot_confusion(all_metrics[best_name], FIGURES_DIR / "confusion_matrix_global.png")
+    _plot_confusion(deployed, FIGURES_DIR / "confusion_matrix_global.png")
     _plot_model_comparison(all_metrics, FIGURES_DIR / "model_comparison.png")
 
     logger.info("Saved model + metadata to %s", MODEL_DIR)

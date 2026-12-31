@@ -30,6 +30,7 @@ if model is None or data.empty:
     st.stop()
 
 features = meta.get("features", [])
+alert = meta.get("alert_threshold", 0.5)
 races = sorted(data["race_name"].dropna().unique())
 # The home page's season chart leaves its pick in session state.
 if st.session_state.get("race") not in races:
@@ -48,20 +49,20 @@ try:
     mask = (data["race_name"] == race).reset_index(drop=True)
     X_race = X_all[mask.values]
     proba = model.predict_proba(X_race)[:, 1]
-    pred = (proba >= 0.5).astype(int)
+    pred = (proba >= alert).astype(int)
     race_df = race_df.reset_index(drop=True)
     race_df["pit_probability"] = proba
-    race_df["pit_score"] = proba * 100
+    race_df["pit_chance"] = proba * 100
     race_df["predicted_pit"] = pred
 except Exception as exc:  # noqa: BLE001
     st.error(f"Could not score this race: {exc}")
     st.stop()
 
-replay(race, race_df)
+replay(race, race_df, alert)
 
 with deck():
     if race in meta.get("test_races", []):
-        st.write(f"**{race} was held out of training**, so these scores are a fair test.")
+        st.write(f"**{race} was held out of training**, so these pit chances are a fair test.")
     else:
         st.write(f"**{race} was used to train the model**, so this is not an out-of-sample test.")
     st.caption(f"Model: {meta.get('best_model', 'n/a')} · target `will_pit_next_3_laps` · "
@@ -71,22 +72,21 @@ with deck():
     drivers = sorted(race_df["driver"].dropna().unique())
     sel = st.multiselect("Drivers", drivers, default=drivers[:4])
     if sel:
-        chart(
-            px.line(
-                race_df[race_df["driver"].isin(sel)],
-                x="lap_number", y="pit_score", color="driver", range_y=[0, 100],
-                labels={"pit_score": "Pit score", "lap_number": "Lap"},
-            )
+        fig = px.line(
+            race_df[race_df["driver"].isin(sel)],
+            x="lap_number", y="pit_chance", color="driver",
+            labels={"pit_chance": "Chance of a stop (%)", "lap_number": "Lap"},
         )
+        chart(fig.update_yaxes(rangemode="tozero"))
 
     st.subheader("Actual vs predicted pit windows")
     if "will_pit_next_3_laps" in race_df:
         cm = race_df.groupby(["will_pit_next_3_laps", "predicted_pit"]).size().reset_index(name="count")
         cm["actual"] = cm["will_pit_next_3_laps"].map({0: "No stop followed", 1: "Stop within 3 laps"})
-        cm["model"] = cm["predicted_pit"].map({0: "Model said no stop", 1: "Model said stop"})
+        cm["model"] = cm["predicted_pit"].map({0: "No alert", 1: "Alert"})
         chart(px.bar(
             cm, x="actual", y="count", color="model", barmode="group", text="count",
-            color_discrete_map={"Model said no stop": "#5871B8", "Model said stop": RED},
+            color_discrete_map={"No alert": "#5871B8", "Alert": RED},
             labels={"actual": "", "count": "Laps", "model": ""},
         ))
 
@@ -116,7 +116,7 @@ with deck():
         )
         st.caption(
             "The chosen threshold maximises F1 on out-of-fold predictions from training races only. "
-            "The charts above use 0.5."
+            f"The charts above alert at {alert:.1%}, the share of training laps with a stop coming."
         )
 
     st.subheader("Calibration (held-out test races)")
@@ -134,16 +134,18 @@ with deck():
         })
         fig = px.line(
             curve, x="mean_predicted", y="observed_rate", markers=True, hover_data=["n_laps"],
-            range_x=[0, 1], range_y=[0, 1],
+            range_x=[0, 0.8], range_y=[0, 0.8],
             labels={"mean_predicted": "Mean predicted probability", "observed_rate": "Observed pit rate"},
         )
-        fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(dash="dash", color="#A9B7DA"))
+        fig.add_shape(type="line", x0=0, y0=0, x1=0.8, y1=0.8, line=dict(dash="dash", color="#A9B7DA"))
         fig.update_traces(line_color=YELLOW)
         chart(fig)
         st.caption(
-            "Lower Brier scores are better. The dashed line is perfect calibration. The model is "
-            "trained with balanced class weights, which inflates its probabilities: read them as "
-            "a ranking score, not as the chance of a pit stop."
+            "Lower Brier scores are better. The dashed line is perfect calibration. On these six "
+            "races, pit chances under 20% ran low. Values above 30% (under 2% of laps) "
+            "ran far too high: they averaged 42%, and a stop followed 12% of the time. Late in a race it "
+            "also runs high: over the last 5 laps the average chance was 6.4%, and a stop followed 1.0% "
+            "of the time."
         )
 
     st.caption("Predictions are exploratory/educational, not professional strategy advice.")

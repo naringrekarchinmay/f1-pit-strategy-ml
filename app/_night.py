@@ -65,11 +65,15 @@ def chart(fig, **kwargs):
     return st.plotly_chart(fig, theme=None, use_container_width=True, config={"displayModeBar": False}, **kwargs)
 
 
-def _ints(values, scale: int = 1) -> list:
-    return [None if pd.isna(v) else round(float(v) * scale) for v in values]
+def _ints(values) -> list:
+    return [None if pd.isna(v) else round(float(v)) for v in values]
 
 
-def replay_data(race: str, laps: pd.DataFrame) -> dict:
+def _percent(value):
+    return None if pd.isna(value) else round(float(value) * 100, 1)
+
+
+def replay_data(race: str, laps: pd.DataFrame, alert: float) -> dict:
     """Per-driver lap lists for the replay. Needs a ``pit_probability`` column."""
     drivers = []
     for code, d in laps.groupby("driver"):
@@ -77,12 +81,13 @@ def replay_data(race: str, laps: pd.DataFrame) -> dict:
         drivers.append({
             "code": code, "team": d["team"].iloc[0], "lap": _ints(d["lap_number"]), "pos": _ints(d["position"]),
             "tyre": "".join(c[0] if c in TYRES else "U" for c in d["compound"].astype(str)),
-            "life": _ints(d["tyre_life"]), "score": _ints(d["pit_probability"], 100),
+            "life": _ints(d["tyre_life"]), "score": [_percent(v) for v in d["pit_probability"]],
             "pit": _ints(d.loc[d["pit_in_time"].notna(), "lap_number"]),
         })
-    return {"name": race, "laps": int(laps["lap_number"].max()), "drivers": drivers}
+    return {"name": race, "laps": int(laps["lap_number"].max()),
+            "alert": _percent(alert), "drivers": drivers}
 
 
-def replay(race: str, laps: pd.DataFrame) -> None:
-    data = json.dumps(replay_data(race, laps), separators=(",", ":")).replace("<", "\\u003c")
+def replay(race: str, laps: pd.DataFrame, alert: float) -> None:
+    data = json.dumps(replay_data(race, laps, alert), separators=(",", ":")).replace("<", "\\u003c")
     components.html((NIGHT / "replay.html").read_text().replace("/*RACE*/", data), height=640)

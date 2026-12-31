@@ -136,6 +136,36 @@ def build_all_tracks(
     return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
 
 
+def drop_false_stops(laps: pd.DataFrame) -> pd.DataFrame:
+    """Blank pit lane visits that are not stops, then recount stops and stints.
+
+    A pit-in is not a stop on a driver's last recorded lap, or when the safety
+    car led the field through the pit lane: safety car on this or the next lap,
+    same compound, and the tyres one lap older afterwards. A pit-out with no
+    earlier stop is blanked too, including on lap 1. Row order is kept.
+    """
+    out = laps.copy()
+    d = out.sort_values(DEDUP_KEYS)
+    keys = [d["year"], d["race_name"], d["driver"]]
+    later = d.groupby(keys, sort=False)[["track_status", "compound", "tyre_life"]].shift(-1)
+    pit_in = d["pit_in_time"].notna()
+    safety_car = (d["track_status"].astype(str).str.contains("4")
+                  | later["track_status"].astype(str).str.contains("4"))
+    drive_through = (safety_car & (later["compound"] == d["compound"])
+                     & (later["tyre_life"] == d["tyre_life"] + 1))
+    last_lap = ~d.duplicated(["year", "race_name", "driver"], keep="last")
+    stop = pit_in & ~drive_through & ~last_lap
+    after_stop = stop.groupby(keys, sort=False).shift(1, fill_value=False).astype(bool)
+    before = stop.astype(int).groupby(keys, sort=False).cumsum() - stop
+
+    out.loc[d.index[pit_in & ~stop], ["pit_in_time", "pit_in_lap"]] = None
+    out.loc[d.index[~after_stop], ["pit_out_time", "pit_out_lap"]] = None
+    out["is_pit_lap"] = out["pit_in_time"].notna() | out["pit_out_time"].notna()
+    out["pit_stop_count"] = before + stop  # index-aligned; includes this lap
+    out["stint"] = 1.0 + before
+    return out
+
+
 def combine_race_files(summary_df: pd.DataFrame, year: int, write: bool = True) -> pd.DataFrame:
     """Concatenate per-race lap CSVs for successful races into one DataFrame.
 
@@ -169,6 +199,8 @@ def combine_race_files(summary_df: pd.DataFrame, year: int, write: bool = True) 
             before = len(combined)
             combined = combined.drop_duplicates(subset=dedup_keys).reset_index(drop=True)
             logger.info("Deduplicated combined laps: %d -> %d rows.", before, len(combined))
+        if "pit_in_time" in combined.columns:
+            combined = drop_false_stops(combined)
 
     if write:
         out_dir = PROCESSED_DIR / str(year)

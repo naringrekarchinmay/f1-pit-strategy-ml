@@ -1,4 +1,9 @@
-"""Export the real numbers the design demos show. Run from the project root."""
+"""Export the real numbers the design demos show. Run from the project root.
+
+The demos are a frozen snapshot of the old, uncalibrated model. This script only
+runs at commit 92edce63b913958a5c6c0b372fafa441674bfd18, because it asserts the old F1
+at 0.5 against reports that have since changed.
+"""
 import json
 import sys
 from pathlib import Path

@@ -15,12 +15,12 @@ sector_2_time,float64,identifier_or_raw,50
 sector_3_time,float64,identifier_or_raw,53
 compound,object,feature,411
 tyre_life,float64,feature,434
-stint,float64,feature,354
+stint,float64,feature,0
 fresh_tyre,int64,feature,0
-pit_in_time,object,excluded_leakage,25848
-pit_out_time,object,excluded_leakage,25826
-pit_in_lap,float64,excluded_leakage,25848
-pit_out_lap,float64,excluded_leakage,25826
+pit_in_time,object,excluded_leakage,25961
+pit_out_time,object,excluded_leakage,25961
+pit_in_lap,float64,excluded_leakage,25961
+pit_out_lap,float64,excluded_leakage,25961
 is_pit_lap,bool,feature,0
 pit_stop_count,int64,identifier_or_raw,0
 track_status,string,identifier_or_raw,0

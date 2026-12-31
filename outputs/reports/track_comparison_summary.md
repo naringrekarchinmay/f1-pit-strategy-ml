@@ -7,13 +7,13 @@
 > Track groupings are analysis labels only and are not used by the data pipeline or model.
 
 ## Average pit stops per driver (top 5)
-| race_name   |   avg_pit_stops |
-|:------------|----------------:|
-| Australia   |         4.82353 |
-| Canada      |         4.15    |
-| Spain       |         2.89474 |
-| Qatar       |         2.31579 |
-| Bahrain     |         2.15    |
+| race_name     |   avg_pit_stops |
+|:--------------|----------------:|
+| Spain         |         2.84211 |
+| Australia     |         2.4375  |
+| Qatar         |         2.15789 |
+| Bahrain       |         2.1     |
+| Great Britain |         2.05882 |
 
 ## Average stint length by race (top 5 longest)
 | race_name     |   avg_stint_length |
@@ -21,17 +21,17 @@
 | Singapore     |            28.5814 |
 | Hungary       |            27.9184 |
 | Mexico City   |            26.8723 |
+| Miami         |            26.4474 |
 | United States |            26.0244 |
-| Japan         |            25.8293 |
 
 ## Pit stops under safety car / VSC (top 5 share)
 | race_name      |   pit_under_sc_vsc_share |
 |:---------------|-------------------------:|
-| Australia      |                 0.865854 |
+| Australia      |                 0.717949 |
 | Emilia Romagna |                 0.648649 |
-| Canada         |                 0.638554 |
-| Netherlands    |                 0.6      |
-| Miami          |                 0.421053 |
+| Netherlands    |                 0.615385 |
+| Miami          |                 0.444444 |
+| Qatar          |                 0.439024 |
 
 ## Track groupings (analysis labels)
 - **street**: Monaco, Singapore, Azerbaijan, Las Vegas, Saudi Arabia
@@ -42,14 +42,14 @@
 ## Race-level model performance (held-out test races)
 Model performance is reported only for races held out of training (race-aware split), so coverage is a subset of all races.
 
-| model               | race_name      |   n_laps |   n_positives |   accuracy |   precision |    recall |       f1 |
-|:--------------------|:---------------|---------:|--------------:|-----------:|------------:|----------:|---------:|
-| logistic_regression | Great Britain  |      825 |           106 |   0.780606 |   0.337662  | 0.735849  | 0.462908 |
-| logistic_regression | Abu Dhabi      |     1156 |            81 |   0.916955 |   0.368421  | 0.259259  | 0.304348 |
-| logistic_regression | Emilia Romagna |     1207 |           107 |   0.700083 |   0.173913  | 0.635514  | 0.273092 |
-| logistic_regression | Italy          |      974 |            60 |   0.650924 |   0.14467   | 0.95      | 0.251101 |
-| logistic_regression | Monaco         |     1425 |           110 |   0.496842 |   0.0859482 | 0.572727  | 0.149466 |
-| logistic_regression | Qatar          |     1067 |           128 |   0.854733 |   0.2       | 0.0703125 | 0.104046 |
+| model               | race_name      |   n_laps |   n_positives |   accuracy |   precision |   recall |       f1 |
+|:--------------------|:---------------|---------:|--------------:|-----------:|------------:|---------:|---------:|
+| logistic_regression | Abu Dhabi      |     1156 |            81 |   0.898789 |   0.375     | 0.666667 | 0.48     |
+| logistic_regression | Great Britain  |      825 |           103 |   0.741818 |   0.29927   | 0.796117 | 0.435013 |
+| logistic_regression | Qatar          |     1067 |           121 |   0.848172 |   0.364238  | 0.454545 | 0.404412 |
+| logistic_regression | Emilia Romagna |     1207 |           107 |   0.727423 |   0.191667  | 0.64486  | 0.295503 |
+| logistic_regression | Italy          |      974 |            57 |   0.577002 |   0.121535  | 1        | 0.21673  |
+| logistic_regression | Monaco         |     1425 |           107 |   0.545965 |   0.0994065 | 0.626168 | 0.171575 |
 
 ## Figures
 - `outputs/figures/track_comparison/pit_stop_count_by_race.png`

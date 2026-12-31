@@ -1,9 +1,9 @@
 """Threshold choice and calibration for the deployed (saved) model.
 
 The threshold is chosen from out-of-fold predictions on the training races only
-(leave-one-race-out within them). The saved model is then scored on the
-held-out races at that threshold and at the default 0.5. The model itself is
-not changed.
+(leave-one-race-out within them, calibrating inside each fold). The saved model
+is then scored on the held-out races at that threshold and at its alert
+threshold. The model itself is not changed.
 
 CLI::
 
@@ -26,7 +26,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import brier_score_loss, f1_score, precision_score, recall_score
-from sklearn.model_selection import LeaveOneGroupOut, cross_val_predict
+from sklearn.model_selection import LeaveOneGroupOut
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
@@ -38,6 +38,7 @@ from src.models.train_global_model import (  # noqa: E402
     MODEL_DIR,
     PROCESSED_DIR,
     REPORTS_DIR,
+    calibrate_logistic,
     load_model_ready,
     select_features,
 )
@@ -94,10 +95,12 @@ def main() -> None:
     test = races.isin(meta["test_races"]).to_numpy()
     train = ~test
 
-    oof = cross_val_predict(
-        clone(model), X[train], y[train], groups=races[train],
-        cv=LeaveOneGroupOut(), method="predict_proba", n_jobs=2,
-    )[:, 1]
+    X_train, y_train, train_races = X[train], y[train], races[train]
+    oof = np.empty(len(X_train))
+    for fit, out in LeaveOneGroupOut().split(X_train, y_train, train_races):
+        fold = clone(model).fit(X_train.iloc[fit], y_train.iloc[fit])
+        calibrate_logistic(fold, X_train.iloc[fit], y_train.iloc[fit], train_races.iloc[fit])
+        oof[out] = fold.predict_proba(X_train.iloc[out])[:, 1]
     sweep = sweep_thresholds(y[train], oof)
     chosen = best_threshold(sweep)
     sweep.to_csv(REPORTS_DIR / "threshold_sweep_training_oof.csv", index=False)
@@ -105,7 +108,7 @@ def main() -> None:
     proba = model.predict_proba(X[test])[:, 1]
     held_out = pd.concat(
         [
-            by_race(y[test], proba, races[test], 0.5, "default"),
+            by_race(y[test], proba, races[test], meta["alert_threshold"], "alert"),
             by_race(y[test], proba, races[test], chosen, "chosen_on_training_races"),
         ],
         ignore_index=True,

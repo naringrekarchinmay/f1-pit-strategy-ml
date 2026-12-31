@@ -20,13 +20,19 @@ src/models/train_global_model.py ──► models/global/pit_strategy_model.pkl
    │                                   outputs/reports/global_model_metrics.csv
    │                                   outputs/reports/race_level_model_metrics.csv
    │                                   outputs/figures/{confusion_matrix_global,model_comparison}.png
+   ├──► src/models/compare_calibration.py ──► outputs/reports/calibration_comparison.csv
+   ├──► src/models/benchmark_calibration.py ──► outputs/reports/calibration_benchmark*.csv
+   │                                             outputs/figures/calibration_before_after.png
    ├──► src/analysis/track_comparison.py ──► outputs/figures/track_comparison/*
    │                                          outputs/reports/track_comparison_summary.md
    └──► src/models/explain_model.py ──► outputs/figures/explainability/*
                                          outputs/reports/model_explainability_summary.md
    ▼
-app/streamlit_app.py (+ app/pages/*) ──► interactive multi-track dashboard
+app/streamlit_app.py (+ app/views/*) ──► interactive multi-track dashboard
 ```
+
+The combined dataset applies the stop rule described in
+[data_dictionary.md](data_dictionary.md). Per-race files keep the raw FastF1 records.
 
 ## Commands
 
@@ -48,6 +54,8 @@ python src/analysis/track_comparison.py --year 2025
 python src/models/explain_model.py --year 2025
 python src/models/compare_weather.py --year 2025
 python src/models/evaluate_thresholds.py --year 2025
+python src/models/compare_calibration.py --year 2025
+python src/models/benchmark_calibration.py --year 2025
 
 # 5. Dashboard (Phase 9)
 streamlit run app/streamlit_app.py

@@ -10,12 +10,12 @@ import streamlit as st
 from _night import BLUE, YELLOW, chart, deck, facts, hero
 from _shared import dataset_status, load_laps
 
-REPLAY = "pages/4_Model_Predictions.py"
+REPLAY = "views/4_Model_Predictions.py"
 laps = load_laps()
 
 hero(
     "Who pits in the next three laps?",
-    "A model gave every lap of the 2025 season a pit score. Replay a race and compare the score with the real stops.",
+    "A model gave every lap of the 2025 season a pit chance. Replay a race and compare it with the real stops.",
     tall=True,
 )
 with st.container(key="stage"):

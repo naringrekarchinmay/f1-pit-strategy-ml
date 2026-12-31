@@ -220,3 +220,73 @@ def test_model_ready_quality():
         c for c in FEATURE_COLUMNS if c in df.columns and c not in raw_passthrough
     ]
     assert df[engineered].notna().all().all(), "NaN in engineered feature columns"
+
+
+# --------------------------------------------------------------------------- #
+# False pit stops
+# --------------------------------------------------------------------------- #
+def _stint(driver, status=(1, 1, 1, 1), compounds=("HARD",) * 4, ages=(10, 11, 12, 13), pit_lap=2):
+    """Four laps with a pit-in on ``pit_lap`` and, if a lap follows, a pit-out on it."""
+    laps = pd.DataFrame({
+        "year": 2025, "race_name": "R", "driver": driver, "lap_number": [1, 2, 3, 4],
+        "track_status": status, "compound": compounds, "tyre_life": ages,
+    })
+    for column, lap in (("pit_in", pit_lap), ("pit_out", pit_lap + 1)):
+        laps[f"{column}_time"] = laps["lap_number"].map({lap: "0 days 01:00:00"})
+        laps[f"{column}_lap"] = laps["lap_number"].where(laps["lap_number"] == lap)
+    return laps
+
+
+def test_drop_false_stops():
+    from src.data.build_all_tracks_dataset import drop_false_stops
+
+    laps = pd.concat([
+        _stint("DRIVE_THROUGH", status=(1, 4, 4, 1)),
+        _stint("SAME_TYRE", ages=(10, 11, 1, 2)),
+        _stint("NO_SAFETY_CAR"),
+        _stint("NEW_TYRE", status=(1, 4, 4, 1), compounds=("HARD", "HARD", "SOFT", "SOFT")),
+        _stint("LAST_LAP", pit_lap=4),
+    ], ignore_index=True).sample(frac=1, random_state=0)  # the rule must not rely on row order
+    out = drop_false_stops(laps)
+
+    assert out.index.equals(laps.index) and list(out.columns[:len(laps.columns)]) == list(laps.columns)
+    by_lap = {d: g.sort_values("lap_number") for d, g in out.groupby("driver")}
+    for driver in ("DRIVE_THROUGH", "LAST_LAP"):
+        g = by_lap[driver]
+        assert g[["pit_in_time", "pit_in_lap", "pit_out_time", "pit_out_lap"]].isna().all().all()
+        assert not g["is_pit_lap"].any()
+        assert g["stint"].tolist() == [1, 1, 1, 1] and g["pit_stop_count"].tolist() == [0, 0, 0, 0]
+    for driver in ("SAME_TYRE", "NEW_TYRE", "NO_SAFETY_CAR"):
+        g = by_lap[driver]
+        assert g["is_pit_lap"].tolist() == [False, True, True, False]
+        assert g["stint"].tolist() == [1, 1, 2, 2] and g["pit_stop_count"].tolist() == [0, 1, 1, 1]
+
+
+@pytest.mark.skipif(not LAPS_ALL.exists(), reason="combined laps dataset not built")
+def test_committed_laps_have_no_false_stops_left():
+    from src.data.build_all_tracks_dataset import drop_false_stops
+
+    laps = pd.read_csv(LAPS_ALL)
+    again = drop_false_stops(laps)
+    for column in ("pit_in_time", "pit_out_time"):
+        assert again[column].notna().equals(laps[column].notna()), column
+    for column in ("is_pit_lap", "pit_stop_count", "stint"):
+        assert (again[column] == laps[column]).all(), column
+
+
+@pytest.mark.skipif(not MODEL_READY.exists(), reason="model-ready dataset not built")
+def test_model_ready_has_the_same_stops_as_the_laps_file():
+    def stops(path):
+        df = pd.read_csv(path)
+        return set(map(tuple, df.loc[df["pit_in_time"].notna(), ["race_name", "driver", "lap_number"]].values))
+
+    assert stops(MODEL_READY) == stops(LAPS_ALL)
+
+
+def test_combine_applies_the_stop_rule(tmp_path):
+    from src.data.build_all_tracks_dataset import combine_race_files
+
+    path = tmp_path / "race.csv"
+    _stint("DRIVE_THROUGH", status=(1, 4, 4, 1)).to_csv(path, index=False)
+    summary = pd.DataFrame([{"race_name": "R", "status": "success", "output_path": str(path)}])
+    assert combine_race_files(summary, 2025, write=False)["pit_in_time"].isna().all()
