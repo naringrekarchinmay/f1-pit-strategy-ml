@@ -40,12 +40,12 @@ and weather data). Races are resolved to an **exact calendar round** to avoid
 ambiguous name matching (an early bug had mapped "Great Britain" to the Austrian
 GP — see [modeling notes](docs/modeling_notes.md)).
 
-The 2023 and 2024 seasons are used for training and testing only. They come from
+The 2023 and 2024 seasons are used for training and testing only, and 2026 for testing only. They come from
 [OpenF1](https://openf1.org/), converted to this project's format, because FastF1's source has needed a paid F1 TV
 login since October 2026. The 2025 data now rebuilds only from a local FastF1 cache.
 
 **Data licence:** OpenF1 data is [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): non-commercial
-use, with credit, shared under the same licence. That covers `data/processed/2023/` and `data/processed/2024/`, which
+use, with credit, shared under the same licence. That covers `data/processed/2023/`, `data/processed/2024/` and `data/processed/2026/`, which
 were changed from the original by the conversion and the stop rule.
 
 ## Project workflow
@@ -54,7 +54,7 @@ See [docs/project_workflow.md](docs/project_workflow.md) for the full diagram.
 
 ```text
 FastF1 (2025) → load_fastf1_data → build_all_tracks_dataset ┐
-OpenF1 (2023, 2024) → load_openf1_data ─────────────────────┴→ build_features
+OpenF1 (2023, 2024, 2026) → load_openf1_data ─────────────────────┴→ build_features
        → train_global_model → {track_comparison, explain_model} → Streamlit
 ```
 
@@ -70,7 +70,7 @@ f1-pit-strategy-ml/
 │   └── views/                      # home + 5 dashboard pages
 ├── data/
 │   ├── raw/                        # FastF1 raw (incl. original Monaco CSVs)
-│   └── processed/{2023,2024,2025}/
+│   └── processed/{2023,2024,2025,2026}/
 │       ├── <race>/race_laps.csv    # per-race standardized laps + weather.csv
 │       ├── laps_all_tracks.csv     # combined all-track laps
 │       └── model_ready_all_tracks.csv
@@ -83,7 +83,7 @@ f1-pit-strategy-ml/
 ├── src/
 │   ├── data/                       # load_fastf1_data, load_openf1_data, build_all_tracks_dataset
 │   ├── features/                   # build_features
-│   ├── models/                     # train, explain, compare_seasons, compare_weather, evaluate_thresholds, compare_calibration, benchmark_calibration
+│   ├── models/                     # train, explain, compare_seasons, check_new_season, compare_weather, evaluate_thresholds, compare_calibration, benchmark_calibration
 │   └── analysis/                   # track_comparison
 ├── tests/                          # pytest suite
 └── docs/                           # data dictionary, workflow, modeling, limitations
@@ -134,7 +134,7 @@ deployed model and 7.7% for the one before.
 
 - **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
   races. It loses all three Monaco races and Italy 2025.
-- **The gain over the constant rate is not settled.** Resampling the 11 fresh races puts the Brier difference between
+- **The gain over the constant rate was not settled on these races** (2026 settled it, see below). Resampling the 11 fresh races puts the Brier difference between
   -0.0092 and +0.0038.
 - **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
 - **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
@@ -142,6 +142,21 @@ deployed model and 7.7% for the one before.
 - **High scores run too high.** Scores above 30% (6% of held-out laps) average 37%, and a stop followed 27% of the time.
   Over the last five laps the average is 2.4% and the observed rate is 0.9%.
 - **Both the model type and the amount of data changed,** so the gain is not from the new seasons alone.
+
+### Test on the 2026 season
+
+The deployed model was then scored once, unchanged, on all 23 races of 2026, a season it had never seen
+([rules and results](docs/superpowers/plans/2026-12-31-test-on-2026.md)):
+
+| Model | Average score (observed 9.2%) | Log loss | Brier | ROC-AUC | Alerts followed by a stop | Stops caught | Last five laps (observed 0.1%) |
+|---|---|---|---|---|---|---|---|
+| **Gradient boosting, 3 seasons (deployed)** | 9.5% | **0.2730** | **0.0775** | **0.755** | 18.7% | 70.8% | 2.7% |
+| Logistic regression, 2025 only (before) | 7.7% | 0.2885 | 0.0802 | 0.699 | 15.1% | 64.6% | 7.5% |
+| Constant training rate | 8.6% | 0.3072 | 0.0835 | 0.500 | n/a | n/a | 8.6% |
+
+It beats always guessing the average rate in 19 of 23 races, and resampling the races shows the gain is real (Brier
+difference -0.0061, 95% range -0.0090 to -0.0027). It still loses in Azerbaijan, Canada, Italy and Monaco, and it is
+weaker at circuits it has no data for.
 
 The target is imbalanced: a stop follows about 8% of laps within three laps. Accuracy is therefore misleading, and
 these are honest, modest results, not a solved problem.
@@ -281,10 +296,10 @@ pip install -r requirements-pipeline.txt
 # Build per-race + combined laps
 python src/data/load_fastf1_data.py --year 2025 --race Monaco --session R
 python src/data/build_all_tracks_dataset.py --year 2025 --session R
-python src/data/load_openf1_data.py --year 2023       # and again with --year 2024
+python src/data/load_openf1_data.py --year 2023       # and again with --year 2024 and 2026
 
 # Feature engineering + training
-python src/features/build_features.py --year 2025 --target-window 3   # and for 2023 and 2024
+python src/features/build_features.py --year 2025 --target-window 3   # and for 2023, 2024 and 2026
 python src/models/train_global_model.py               # uses all three seasons
 
 # Analysis + explainability
@@ -293,6 +308,7 @@ python src/models/explain_model.py
 python src/models/compare_weather.py --year 2025       # takes several minutes
 python src/models/evaluate_thresholds.py
 python src/models/compare_seasons.py
+python src/models/check_new_season.py --year 2026
 
 # Dashboard
 streamlit run app/streamlit_app.py
@@ -316,7 +332,7 @@ model, and a render check of every dashboard page.
 
 ## Deploying to Streamlit Community Cloud
 
-The repo is prepared for it but is not deployed. Point a new app at
+The dashboard is live at <https://f1-pit-strategy-ml.streamlit.app/>. To deploy your own copy, point a new app at
 `app/streamlit_app.py` and choose Python 3.12. The root `requirements.txt` and
 the committed data, model and reports are all it needs.
 

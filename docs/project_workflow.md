@@ -1,6 +1,6 @@
 # Project Workflow
 
-End-to-end flow from raw data to the dashboard. 2025 comes from FastF1. 2023 and 2024 come from OpenF1:
+End-to-end flow from raw data to the dashboard. 2025 comes from FastF1. 2023, 2024 and 2026 come from OpenF1:
 `src/data/load_openf1_data.py` writes the same per-race and combined files, and joins the flow at `build_features.py`.
 
 ```text
@@ -42,7 +42,7 @@ pip install -r requirements-pipeline.txt
 # 1. Build per-race + combined laps (Phase 3–4)
 python src/data/load_fastf1_data.py --year 2025 --race Monaco --session R
 python src/data/build_all_tracks_dataset.py --year 2025 --session R
-python src/data/load_openf1_data.py --year 2023   # and again with --year 2024
+python src/data/load_openf1_data.py --year 2023   # and again with --year 2024 and 2026
 
 # 2. Feature engineering (Phase 5)
 python src/features/build_features.py --year 2025 --target-window 3   # and for 2023 and 2024

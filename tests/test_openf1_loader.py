@@ -4,6 +4,7 @@ import pytest
 
 from src.data.load_openf1_data import (
     missing_lap_share,
+    pit_entries,
     standardize_laps,
     track_status_timeline,
     tyres_by_lap,
@@ -75,3 +76,20 @@ def test_standardize_laps_marks_the_stop_and_drops_laps_after_the_finish(pit_lis
 
 def test_missing_lap_share_sees_a_gap():
     assert missing_lap_share(pd.DataFrame({"driver": "VER", "lap_number": [1, 2, 9, 10]})) == 0.6
+
+
+def test_red_flag_given_only_as_text_counts():
+    timeline = track_status_timeline(_control(
+        ("2026-01-01T10:00:00", "Other", None, None, None, "RED FLAG - RACE SUSPENDED"),
+        ("2026-01-01T10:01:00", "Flag", "CLEAR", "Track", None, "TRACK CLEAR"),
+        ("2026-01-01T10:02:00", "Other", None, None, None, "INCIDENT INVOLVING CAR 6 NOTED - RED FLAG INFRINGEMENT"),
+    ))
+    assert [code for _, code in timeline] == ["1", "5", "1"]
+
+
+def test_the_pit_out_flag_overrules_a_listed_entry_on_the_wrong_lap():
+    laps = [{"driver_number": 1, "lap_number": n, "date_start": f"2026-01-01T10:0{n}:00+00:00",
+             "is_pit_out_lap": n == 3} for n in range(1, 7)]
+    listed = [{"driver_number": 1, "lap_number": n, "date": "2026-01-01T10:02:55+00:00"} for n in (5, 6)]
+    # Lap 5 is wrong: lap 6 did not start from the pits. Lap 6 is the last one, so it can't be checked.
+    assert sorted(pit_entries({"laps": laps, "pit": listed})["lap_number"]) == [2, 6]

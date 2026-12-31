@@ -64,6 +64,7 @@ RACE_BY_CIRCUIT = {
     "Baku": "Azerbaijan", "Singapore": "Singapore", "Austin": "United States",
     "Mexico City": "Mexico City", "Interlagos": "São Paulo", "Las Vegas": "Las Vegas",
     "Lusail": "Qatar", "Yas Marina Circuit": "Abu Dhabi",
+    "Madring": "Madrid", "Kuala Lumpur": "Kuala Lumpur",
 }
 
 
@@ -108,7 +109,7 @@ def track_status_timeline(race_control: pd.DataFrame) -> list[tuple[pd.Timestamp
             neutral = "6" if "VIRTUAL" in text or "VSC" in text else "4"
         elif m.category == "SafetyCar" and "ENDING" in text:
             neutral = "7"
-        elif m.flag == "RED":
+        elif m.flag == "RED" or text.startswith("RED FLAG"):  # 2026 gives only the text
             neutral = "5"
         elif m.scope == "Track" and m.flag in ("CLEAR", "GREEN"):
             neutral, yellow_sectors = None, set()
@@ -126,9 +127,12 @@ def pit_entries(raw: dict[str, list[dict]]) -> pd.DataFrame:
     """Return one row per pit entry: driver, lap and time.
 
     Some races have no pit list. The pit-out flag on the next lap records the same
-    stops (they agree in every 2025 race compared), so it fills the gaps.
+    stops (they agree in every 2025 race compared), so it fills the gaps. It also
+    overrules listed entries on the wrong lap, or from before the race (both seen in 2026).
     """
-    listed = [(p["driver_number"], p["lap_number"], p["date"]) for p in raw["pit"]]
+    pit_out = {(lap["driver_number"], lap["lap_number"]): lap["is_pit_out_lap"] for lap in raw["laps"]}
+    listed = [(p["driver_number"], p["lap_number"], p["date"]) for p in raw["pit"]
+              if pit_out.get((p["driver_number"], p["lap_number"] + 1), True)]
     flagged = [(lap["driver_number"], lap["lap_number"] - 1, lap["date_start"]) for lap in raw["laps"]
                if lap["is_pit_out_lap"] and lap["lap_number"] > 1]
     pits = pd.DataFrame(listed + flagged, columns=["driver_number", "lap_number", "date"])
@@ -242,7 +246,7 @@ def standardize_weather(raw: list[dict], year: int, round_number: int, race: str
 
 def _add_race_columns(df: pd.DataFrame, year: int, round_number: int, race: str) -> pd.DataFrame:
     return df.assign(year=year, round_number=round_number, race_name=race,
-                     track_name=EVENT_NAME_ALIASES[race.lower()], session_type="R", source="openf1",
+                     track_name=EVENT_NAME_ALIASES.get(race.lower(), race), session_type="R", source="openf1",
                      created_at=datetime.now(timezone.utc).isoformat())
 
 
@@ -262,7 +266,7 @@ def load_season(year: int) -> list[tuple[int, str, dict]]:
 def main() -> None:
     """Command-line entry point: build one season from OpenF1."""
     parser = argparse.ArgumentParser(description="Build one past season from OpenF1.")
-    parser.add_argument("--year", type=int, required=True, choices=[2023, 2024],
+    parser.add_argument("--year", type=int, required=True, choices=[2023, 2024, 2026],
                         help="Season year (2025 stays on the FastF1 data)")
     year = parser.parse_args().year
     rows = []

@@ -13,8 +13,8 @@ should not be used to make real strategic decisions.
   misleading metric; we report precision, recall, F1 and ROC-AUC alongside it.
 - **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
   races. It loses all three Monaco races and Italy 2025.
-- **The gain over the constant rate is not settled.** Resampling the 11 fresh races puts the Brier difference between
-  -0.0092 and +0.0038.
+- **The gain over the constant rate was not settled until 2026.** Resampling the 11 fresh races puts the Brier difference between
+  -0.0092 and +0.0038. On the 23 races of 2026 it is between -0.0090 and -0.0027.
 - **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
 - **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
   the alert flags 36% of laps, and a stop follows 16% of those.
@@ -23,7 +23,10 @@ should not be used to make real strategic decisions.
 - **It runs slightly high on the fresh races.** The average score is 9.7% and the observed rate is 8.2%.
 - **Few held-out circuits.** The 17 held-out races come from only 6 circuits. Race-level F1 varies from 0.04 (Monaco
   2024) to 0.54 (Abu Dhabi 2023).
-- **The held-out races have now been used.** Another model needs races not used so far for a fair final check.
+- **Weaker at unknown circuits.** On 2026 the Brier gain over the constant rate is 0.0027 at 7 circuits it was not
+  trained on and 0.0074 at 16 it knows. It loses in Azerbaijan, Canada, Italy and Monaco.
+- **The held-out races have now been used.** 2026 has been scored once, without studying its errors, so it can serve one
+  more fair check.
 - **Race-aware validation lowers scores on purpose.** We hold entire circuits out
   of training (GroupShuffleSplit on `race_name`). Random row splitting would
   produce higher but misleading numbers because laps from the same race are
