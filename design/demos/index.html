@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pit strategy redesign demos</title>
+<meta name="claude:search" content="Three working design demos for a Formula 1 pit strategy dashboard, with a switcher: a 3D night race, a top-down pit wall and a bold race poster. Each has an animated car, a race replay and a model check on real 2025 data.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}html,body{height:100%}body{margin:0;display:flex;flex-direction:column;background:#fff;color:#0b1738;font:500 16px Barlow,sans-serif;color-scheme:light}
+nav{display:flex;border-bottom:1px solid #0b1738}button{flex:1;min-height:48px;padding:6px 8px;border:0;border-right:1px solid #cbd2e2;background:none;color:inherit;font:inherit;cursor:pointer}button:last-child{border:0}button:hover{background:#eef1f8}button[aria-pressed=true]{background:#c80f38;color:#fff;font-weight:700}:focus-visible{outline:3px solid #ffc906;outline-offset:-3px}iframe{flex:1;width:100%;border:0;min-height:0}</style></head><body>
+<nav aria-label="Demos"><button data-f="night" aria-pressed="true">Night race</button><button data-f="wall" aria-pressed="false">Pit wall</button><button data-f="poster" aria-pressed="false">Race poster</button></nav>
+<iframe src="night.html" title="Night race demo"></iframe>
+<script>{const f=document.querySelector('iframe'),bs=[...document.querySelectorAll('button')];let cur='night';const go=n=>{const b=bs.find(b=>b.dataset.f===n)||bs[0];bs.forEach(x=>x.setAttribute('aria-pressed',x===b));if(cur!==b.dataset.f){cur=b.dataset.f;f.contentWindow.location.replace(cur+'.html');f.title=b.textContent+' demo'}};
+bs.forEach(b=>b.onclick=()=>{location.hash=b.dataset.f});addEventListener('hashchange',()=>go(location.hash.slice(1)));go(location.hash.slice(1))}</script></body></html>

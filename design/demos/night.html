@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night race demo</title>
+<meta name="claude:search" content="A design demo for a Formula 1 pit strategy dashboard. A 3D car drives through a floodlit night track while you replay a 2025 race, read a pit score by lap, and check how reliable the model is. Navy, red and yellow.">
+<link href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--ground:#071027;--ink:#f3f6ff;--mute:#a9b7da;--line:#26355f;--accent:#ff3355;--yel:#ffc906;--body:Saira,sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.5 var(--body);color-scheme:dark;overflow-x:clip}
+::selection{background:var(--yel);color:#071027}:focus-visible{outline:3px solid var(--yel);outline-offset:3px}
+#scene{position:fixed;inset:0;width:100%;height:100%}
+body::before{content:'';position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(#071027e6,#07102700 130px)}#v-season::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#071027f2 30%,#07102700 60%)}#v-race .stage{text-shadow:0 2px 6px rgba(0,0,0,.7)}
+header{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;padding:14px clamp(16px,4vw,56px)}
+header a{color:inherit;text-decoration:none}.brand{font-weight:700;font-stretch:112%;font-size:18px}
+nav{display:flex;gap:4px;margin-left:auto}#motion{min-width:112px;font-size:14px;padding:0 12px}.calm *{animation-play-state:paused!important}#motion{background:none;color:var(--ink)}#motion:hover{background:#14224a}nav a{padding:10px 16px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);border-color:var(--accent)}
+main{position:relative;z-index:2;padding:0 clamp(16px,4vw,56px)}
+section{min-height:calc(100svh - 76px);display:flex;flex-direction:column}
+h1,h2{margin:0;font-weight:750;font-stretch:115%;line-height:1.03;letter-spacing:-.02em;text-wrap:balance}h1{font-size:clamp(36px,5vw,72px);max-width:11ch}h2{font-size:clamp(26px,2.6vw,38px)}
+p{margin:0;max-width:60ch}.lead{margin-top:18px;max-width:40ch;color:#cfd8f0;font-size:18px}
+.go{align-self:flex-start;margin-top:26px;padding:13px 24px;background:var(--accent);color:#1c0208;font-weight:700;text-decoration:none;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);transition:background .2s}.go:hover{background:var(--yel)}
+.intro{padding-top:clamp(20px,9vh,110px)}@media(min-width:761px){.intro .lead{max-width:min(40ch,36vw)}}
+.season{margin-top:auto;margin-inline:calc(-1*clamp(16px,4vw,56px));padding:24px clamp(16px,4vw,56px) 20px;background:linear-gradient(#07102700,#071027e0 45%)}.season p{color:var(--ink);font-weight:600;margin-bottom:12px}
+#sbars{display:flex;gap:6px;overflow-x:auto;align-items:flex-end}.sb{flex:1 0 24px;display:grid;grid-template-rows:auto 74px 118px;justify-items:center;font-size:13px}.sb em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}.sb b{align-self:end;width:100%;background:#5871b8}.sb.has b{background:var(--yel)}.sb span{writing-mode:vertical-rl;padding-top:8px;justify-self:center;color:#cfd8f0;white-space:nowrap}
+.deck{margin-top:auto;margin-inline:calc(-1*clamp(16px,4vw,56px));padding:20px clamp(16px,4vw,56px) 22px;background:rgba(7,16,39,.93);border-top:3px solid var(--accent)}
+.bar{display:flex;gap:12px 18px;flex-wrap:wrap;align-items:center}label{font-weight:600}
+select,button{font:600 16px var(--body);color:var(--ink);background:#14224a;border:1px solid #3b4f8a;min-height:44px;padding:0 14px}button{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#071027;cursor:pointer;min-width:104px;justify-content:center}button:hover{background:var(--yel)}
+#lap{flex:1 1 180px;appearance:none;height:44px;background:none;margin:0;cursor:pointer}#lap::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,var(--accent) var(--p),#33457d var(--p))}#lap::-moz-range-track{height:6px;background:linear-gradient(90deg,var(--accent) var(--p),#33457d var(--p))}#lap::-webkit-slider-thumb{appearance:none;width:14px;height:28px;margin-top:-11px;background:var(--ink)}#lap::-moz-range-thumb{width:14px;height:28px;border:0;border-radius:0;background:var(--ink)}
+#lapout{font-weight:700;min-width:112px;font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:32px;margin-top:14px}
+.big{display:flex;align-items:baseline;gap:12px}.big b{font-size:76px;line-height:1;font-stretch:115%;font-variant-numeric:tabular-nums;letter-spacing:-.03em}.big span{color:var(--mute)}
+#say{font-weight:600;margin-top:4px;min-height:48px}#chart{height:210px}.note{color:var(--mute);font-size:14px;margin-top:8px}
+.stage{padding-top:4vh;display:flex;justify-content:space-between;gap:20px}#pos{font-size:clamp(48px,8vw,112px);font-weight:800;font-stretch:120%;line-height:.9;font-variant-numeric:tabular-nums}
+#v-model .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:48px;margin-top:22px}#cal{height:280px}h3{margin:0 0 12px;font-size:18px}
+.hb{display:grid;grid-template-columns:130px 1fr 40px;gap:12px;align-items:center;padding:7px 0}.hb i{height:12px;background:#1c2c5b}.hb b{display:block;height:100%;background:var(--yel)}.hb em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right}
+@media(max-width:940px){#lap{flex-basis:100%;order:5}#sbars{gap:4px}.sb{flex-basis:20px}}
+@media(max-width:760px){section{min-height:calc(100svh - 112px)}nav{order:3}.season{background:var(--ground);border-top:3px solid var(--accent)}#sbars{gap:6px}.sb{flex-basis:24px}#v-season::before{background:linear-gradient(#071027f2 20%,#07102700 52%)}header{padding-block:8px}nav{width:100%}nav a{flex:1;text-align:center;padding-inline:4px}.intro{padding-top:8px}.go{margin-top:18px}.season{margin-top:40vh}.split,#v-model .cols{grid-template-columns:minmax(0,1fr);gap:14px}#say{min-height:0}.big b{font-size:56px}.deck{padding-block:16px}.bar select{padding:0 6px}.bar label{flex:1 1 118px}.bar label+label{flex:1 1 180px}.bar select{width:100%}#v-race .stage{min-height:34vh}}
+</style></head><body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header><a class="brand" href="#season">F1 Pit Strategy</a><nav aria-label="Views"><a href="#season">Season</a><a href="#race">Race replay</a><a href="#model">Model check</a></nav><button id="motion" type="button"></button></header>
+<main>
+<section id="v-season"><div class="intro"><h1>Who pits in the next three laps?</h1><p class="lead">A model gave every lap of the 2025 season a pit score. Replay a race and compare the score with the real stops.</p><a class="go" href="#race" style="display:inline-block">Replay a race</a></div>
+<div class="season"><p>Pit stops per race in 2025. Pick a yellow race to replay it.</p><div id="sbars" tabindex="0" role="group" aria-label="Pit stops per race"></div></div></section>
+<section id="v-race" hidden><div class="stage"><h2 id="who"></h2><div id="pos"></div></div>
+<div class="deck"><div class="bar"><button id="play"></button><span id="lapout"></span><input id="lap" type="range" autocomplete="off" min="1" value="1" aria-label="Lap"><label>Race <select id="raceSel" autocomplete="off"></select></label><label>Driver <select id="driver" autocomplete="off"></select></label></div>
+<div class="split"><div><div class="big"><b id="score"></b><span>pit score</span></div><p id="say"></p><p class="tk note" id="key"></p><p class="note">The score runs from 0 to 100. Higher means a stop looks more likely. It is not a percent chance.</p></div><div id="chart" class="chart"></div></div></div></section>
+<section id="v-model" hidden><div style="min-height:24vh"></div><div class="deck"><h2>The score overstates the odds.</h2><p class="lead" style="max-width:62ch">On six races the model never trained on, its average score was 36%, but a stop followed only 9% of the time. It caught half of the laps before a stop, and 16% of its alerts were right. Scores above 90 were no safer: a stop followed 10% of the time.</p>
+<div class="cols"><div><h3>Score against what happened</h3><div id="cal" class="chart"></div></div><div><h3>Accuracy on each unseen race (F-score)</h3><div id="rf"></div><p class="note">The F-score balances missed stops against false alarms. 1.00 is perfect; bars end at 0.50. Exploratory project, not race strategy advice.</p></div></div></div></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="data.js"></script><script src="car.js"></script><script src="ui.js"></script>
+<script>{
+const {$}=UI,T=THREE,cv=$('#scene'),r=F1.renderer(cv,false),s=new T.Scene(),cam=new T.PerspectiveCamera(30,1,.1,220),lin=c=>new T.Color(c).convertSRGBToLinear();
+s.background=lin('#071027');s.fog=new T.Fog(lin('#071027'),14,62);s.environment=F1.studio(r);r.toneMappingExposure=.8;
+let car,ghost,worn;const dress=team=>{const o=F1.livery(team),k=o.base||'';if(k===worn)return;worn=k;for(const c of [car,ghost])if(c){s.remove(c.group);F1.drop(c.group)}car=F1.car(o);ghost=F1.car(o);ghost.group.scale.y=-1;s.add(car.group,ghost.group)};dress();
+const key=new T.SpotLight('#fff',2.2,40,.6,.8);key.position.set(5,9,6);s.add(key);const rim=new T.PointLight('#ff3355',1.6,16);rim.position.set(-4,2.4,-4);s.add(rim);
+const tex=(w,h,f,rx=1)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.wrapS=T.RepeatWrapping;t.repeat.x=rx;t.anisotropy=8;return t};
+const moving=[];const strip=(len,wid,z,y,map,tile,op=1)=>{map.repeat.x=len/tile;const m=new T.Mesh(new T.PlaneGeometry(len,wid),new T.MeshBasicMaterial({map,transparent:op<1,opacity:op}));m.rotation.x=-Math.PI/2;m.position.set(0,y,z);s.add(m);moving.push([map,tile]);return m};
+// The road is slightly see-through, so the mirrored car below reads as a wet reflection.
+strip(160,11,0,0,tex(1024,512,(c,w,h)=>{c.fillStyle='#0f1a38';c.fillRect(0,0,w,h);for(let i=0;i<9000;i++){c.fillStyle=`rgba(${Math.random()<.5?'160,185,255':'0,0,0'},${Math.random()*.09})`;c.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*26,1)}c.fillStyle='rgba(0,0,0,.28)';c.fillRect(0,h*.4,w,26);c.fillRect(0,h*.56,w,26);c.fillStyle='#c9d6ff';c.fillRect(0,10,w,8);c.fillRect(0,h-18,w,8)}),10,.86);
+for(const z of [6,-6])strip(160,1,z,.01,tex(512,32,(c,w,h)=>{c.fillStyle='#d6dffa';c.fillRect(0,0,w,h);c.fillStyle='#d3143c';c.fillRect(0,0,w/2,h)}),3);
+const wall=tex(2048,256,(c,w,h)=>{c.fillStyle='#0a1534';c.fillRect(0,0,w,h);const p=(x,q,col)=>{c.fillStyle=col;for(const f of [0,1]){c.save();if(f){c.translate(0,h);c.scale(1,-1)}c.beginPath();c.moveTo(x+34,18);c.lineTo(x+q+34,18);c.lineTo(x+q,112);c.lineTo(x,112);c.fill();c.restore()}};p(80,420,'#d3143c');p(540,60,'#ffc906');p(640,300,'#2746a8');p(1120,420,'#40559a');p(1580,60,'#d3143c');p(1680,260,'#2746a8')});
+const wm=new T.Mesh(new T.PlaneGeometry(160,2.6),new T.MeshBasicMaterial({map:wall,color:lin('#8f98b8')}));wall.repeat.x=160/16;wm.position.set(0,0,-8.5);s.add(wm);moving.push([wall,16]);
+const glow=tex(128,128,(c)=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.2,'rgba(200,220,255,.55)');g.addColorStop(1,'rgba(120,160,255,0)');c.fillStyle=g;c.fillRect(0,0,128,128)});
+const props=[],prop=(o,x,y,z,k=1)=>{o.position.set(x,y,z);s.add(o);props.push([o,k])};
+for(let i=0;i<9;i++){const g=new T.Group(),post=new T.Mesh(new T.BoxGeometry(.12,7,.12),new T.MeshBasicMaterial({color:lin('#1c2a55')}));post.position.y=3.5;const l=new T.Sprite(new T.SpriteMaterial({map:glow,blending:T.AdditiveBlending,depthWrite:false,fog:false}));l.scale.set(4.6,2.6,1);l.position.y=7;g.add(post,l);prop(g,-45+i*11,0,-10.5)}
+for(let i=0;i<46;i++){const m=new T.Mesh(new T.BoxGeometry(1.4+Math.random()*3,.012,.012),new T.MeshBasicMaterial({color:lin(['#ffffff','#ff3355','#ffc906','#6d8dff'][i%4]),transparent:true,opacity:.55}));prop(m,-30+Math.random()*70,.15+Math.random()*3,(Math.random()<.75?-1:1)*(2.2+Math.random()*4.5),1.5)}
+const shade=new T.Mesh(new T.PlaneGeometry(6.6,2.9),new T.MeshBasicMaterial({map:tex(128,128,c=>{const g=c.createRadialGradient(64,64,10,64,64,64);g.addColorStop(0,'rgba(0,0,0,.85)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,128,128)}),transparent:true,depthWrite:false}));shade.rotation.x=-Math.PI/2;shade.position.y=.015;s.add(shade);
+// Camera per view: position, look-at, screen offset (x, y) as a share of the window.
+const wide=()=>innerWidth>innerHeight,shots={season:()=>wide()?[8.1,1.8,7.1,.1,.5,0,-.2,.03]:[10.5,3.1,10.5,0,.5,0,0,-.06],race:()=>wide()?[-6.6,1.9,5.2,.3,.45,0,0,.21]:[-13,4,12,0,.5,0,0,.21],pit:()=>wide()?[.6,1.1,8.6,0,.45,0,0,.21]:[1,2.4,20,0,.5,0,0,.21],model:()=>wide()?[2.5,6.6,5.6,0,.3,0,0,.29]:[5,15,15,0,.3,0,0,.29]};
+let view='season',cur=null,v=1,want=1,pit=false,t0=0;
+const size=()=>{r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight};size();
+let cursor=()=>{};const draw=()=>{cursor=UI.scoreChart($('#chart'),R.race,R.d,R.seek);cursor(R.lap)};
+const R=UI.replay((S,row)=>{pit=!!row?.pit;$('#score').textContent=row?.score??'–';$('#say').textContent=UI.say(S,row);$('#pos').textContent=row?.pos?'P'+row.pos:'';if(row){car.setTyre(row.tyre);ghost.setTyre(row.tyre)}cursor(S.lap)},S=>{$('#who').textContent=`${S.d.code}, ${S.name}`;if(S.active){dress(S.d.team);const q=S.row();if(q){car.setTyre(q.tyre);ghost.setTyre(q.tyre)}cursor=UI.scoreChart($('#chart'),S.race,S.d,S.seek)}});
+UI.seasonBars($('#sbars'),n=>R.open(n));UI.key($('#key'));UI.motion();UI.raceBars($('#rf'));
+UI.views(id=>{view=id;R.active=id==='race';dress(id==='race'?R.d.team:'');if(id==='race'){draw();R.seek(R.lap)}if(id==='model')UI.calibration($('#cal'))});
+addEventListener('resize',()=>{size();if(view==='race')draw();if(view==='model')UI.calibration($('#cal'))});
+function frame(t){const dt=Math.min((t-t0)/1000,.05);t0=t;R.tick(t);want=view==='race'&&(pit||!R.playing||R.row()?.over)?0:1;const goal=shots[view==='race'&&pit?'pit':view]();cur=cur&&!F1.calm?cur.map((a,i)=>a+(goal[i]-a)*(1-Math.exp(-dt*2.6))):goal;
+ v+=(want-v)*(1-Math.exp(-dt*(want?1.6:4)));const d=F1.calm?0:v*dt*34;for(const[m,tile]of moving)m.offset.x=(m.offset.x+d/tile)%1;for(const[o,k]of props){o.position.x-=d*k;if(o.position.x<-48)o.position.x+=99}car.spin(d);ghost.spin(d);
+ const j=F1.calm?0:v*.006;car.group.position.y=Math.sin(t/37)*j;car.group.rotation.x=Math.sin(t/900)*j*.8;car.group.position.z=ghost.group.position.z=Math.sin(t/2300)*.18*v;
+ cam.position.set(cur[0]+Math.sin(t/3100)*.22*(F1.calm?0:1),cur[1],cur[2]);cam.setViewOffset(innerWidth,innerHeight,cur[6]*innerWidth,cur[7]*innerHeight,innerWidth,innerHeight);cam.lookAt(cur[3],cur[4],cur[5]);r.render(s,cam)}
+r.setAnimationLoop(frame);
+document.fonts?.ready.then(()=>view==='race'&&draw());
+}</script></body></html>
