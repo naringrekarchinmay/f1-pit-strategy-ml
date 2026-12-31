@@ -31,13 +31,13 @@ def report_table(text: str, heading: str) -> pd.DataFrame:
 with deck():
     text = REPORT.read_text() if REPORT.is_file() else ""
     if not text:
-        st.info("No explainability report found. Run `python src/models/explain_model.py --year 2025`.")
+        st.info("No explainability report found. Run `python src/models/explain_model.py`.")
     for column, title, heading, color, note in zip(
         st.columns(2),
         ("Weight in the model", "Loss when shuffled"),
         ("Top features (native importance)", "Top features (permutation importance"),
         (BLUE, YELLOW),
-        ("Size of each coefficient, ignoring its direction.", "How much worse the model gets when one feature is scrambled."),
+        ("How much the model's decision trees rely on each feature. The shares add up to 1.", "How much worse the model gets when one feature is scrambled."),
     ):
         table = report_table(text, heading)
         if table.empty:

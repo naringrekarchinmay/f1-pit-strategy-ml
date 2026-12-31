@@ -356,11 +356,13 @@ def build_model_ready_dataset(
     logger.info("Saved model-ready dataset -> %s (%d rows)", output_path, len(df))
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    summary_path = REPORTS_DIR / "feature_engineering_summary.csv"
+    season = int(df["year"].iloc[0])
+    suffix = "" if season == 2025 else f"_{season}"  # the 2025 reports keep their names
+    summary_path = REPORTS_DIR / f"feature_engineering_summary{suffix}.csv"
     _feature_summary(df).to_csv(summary_path, index=False)
     logger.info("Saved feature summary -> %s", summary_path)
 
-    weather_path = REPORTS_DIR / "weather_join_summary.csv"
+    weather_path = REPORTS_DIR / f"weather_join_summary{suffix}.csv"
     _weather_join_summary(df).to_csv(weather_path, index=False)
     logger.info("Weather join: %s -> %s", df["weather_status"].value_counts().to_dict(), weather_path)
 

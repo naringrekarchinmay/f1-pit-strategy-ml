@@ -7,7 +7,7 @@ stop within the next 3 laps, else **0**. Stops come from FastF1 `pit_in_time`,
 filtered by the stop rule below. The current lap is excluded from the look-ahead,
 so the target is never trivially self-predicting.
 
-Class balance (2025, all tracks): ~**7.9% positive** (2,109 of 26,689 laps).
+Class balance: ~**7.9% positive** in 2025 (2,109 of 26,689 laps), and 8.6% over the 53 training races.
 
 ### What counts as a stop
 
@@ -16,15 +16,15 @@ A pit lane visit is a stop unless one of these holds
 combined dataset is built):
 
 - It is the driver's last recorded lap of the race.
-- The safety car (track status 4) was out on this lap or the next, and the car
+- The safety car or a red flag (track status 4 or 5) was out on this lap or the next, and the car
   came out on the same compound, one lap older. The field was following the
-  safety car through the pit lane.
+  safety car through the pit lane, or was sent there by the red flag.
 
 The rule reads the next lap's tyres and track status, so it uses a little
 hindsight. A pit-out with no earlier counted stop is cleared too. `pit_stop_count`
 and `stint` are then recounted from the stops that remain.
 
-Effect on the combined file: pit-in records fall from 841 to 728. Canada goes
+Effect on the 2025 combined file: pit-in records fall from 841 to 728. Canada goes
 from 83 to 33 and Australia from 82 to 39. The per-race `race_laps.csv` files keep
 the raw records.
 
@@ -69,41 +69,69 @@ or one that starts before the first reading, keeps missing values and says why i
 the training fold median.
 
 `compound` is one-hot encoded; numeric features are passed through (logistic
-regression is additionally standard-scaled in a pipeline).
+regression is additionally standard-scaled in a pipeline). Full wets (`compound_WET`) appear only in 2023 and 2024.
 
-## Validation
+## Seasons and validation
 
-**Race-aware** via `GroupShuffleSplit(test_size=0.25)` on `race_name` — whole
-races are held out. Headline metrics use this split; the weather comparison also
-holds out each of the 24 races in turn. Plain random row splitting is
-deliberately avoided.
+The model learns from 2023, 2024 and 2025. Validation is **race-aware** via `GroupShuffleSplit(test_size=0.25)` on
+`race_name`, so six circuits are held out in every season: 53 training races and 17 held-out races. Plain random row
+splitting is deliberately avoided.
 
-## Baselines & results (held-out races)
+## Deployed model: gradient boosting on three seasons
+
+`src/models/compare_seasons.py` compared logistic regression and gradient boosting on the training races, each race
+scored by a model that never saw its circuit. Gradient boosting won (mean log loss per race 0.2545 against 0.2675). It
+was then scored once on the 11 fresh races and passed all four marks set in advance. The rules, data checks and results
+are in [the plan](superpowers/plans/2026-12-31-more-seasons.md).
+
+| Races | Model | Average score | Observed rate | Brier | ROC-AUC | F1 | Precision | Recall |
+|---|---|---|---|---|---|---|---|---|
+| 11 fresh races, 2023 and 2024 | **Gradient boosting, 3 seasons (deployed)** | 9.7% | 8.2% | **0.0723** | **0.747** | **0.251** | 0.154 | 0.685 |
+| | Logistic regression, 2025 only (before) | 8.5% | 8.2% | 0.0829 | 0.644 | 0.204 | 0.126 | 0.542 |
+| | Constant training rate | 8.6% | 8.2% | 0.0754 | 0.500 | n/a | n/a | n/a |
+| 6 races, 2025 (looked at before) | **Gradient boosting, 3 seasons (deployed)** | 9.0% | 8.7% | **0.0752** | **0.762** | 0.277 | 0.172 | 0.705 |
+| | Logistic regression, 2025 only (before) | 6.9% | 8.7% | 0.0774 | 0.748 | **0.290** | 0.185 | 0.667 |
+
+Sources: `outputs/reports/season_final_check.csv` for the scores; the pooled alert numbers for all 17 races are in
+`outputs/reports/deployed_model_metrics.csv`, and per race in `race_level_model_metrics.csv`.
+
+- **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
+  races. It loses all three Monaco races and Italy 2025.
+- **The gain over the constant rate is not settled.** Resampling the 11 fresh races puts the Brier difference between
+  -0.0092 and +0.0038.
+- **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
+- **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
+  the alert flags 36% of laps, and a stop follows 16% of those.
+- **High scores run too high.** Scores above 30% (6% of held-out laps) average 37%, and a stop followed 27% of the time.
+  Over the last five laps the average is 2.4% and the observed rate is 0.9%.
+
+**Calibration.** Sigmoid (Platt) scaling, fitted on leave-one-circuit-out scores from the training races. Its slope and
+offset are folded into the booster's step size and starting score (`calibrate_boosting`), so the saved file is a plain
+scikit-learn model with the same ranking.
+
+**Alert rule.** A lap is flagged when its score is at or above the training pit rate, 8.6%. The rule was fixed in
+advance and not tuned. `src/models/evaluate_thresholds.py` also picks the threshold with the best F1 on the training
+races (0.14); the app shows both on the held-out races but alerts at 8.6%.
+
+## Earlier baselines (2025 only)
+
+Trained on 18 races from 2025, scored on the six 2025 held-out races, alerts at 0.5
+(`outputs/reports/global_model_metrics.csv`):
 
 | Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
-| Logistic Regression, uncalibrated, alert at 0.5 | 0.76 | 0.20 | 0.63 | 0.31 | 0.75 |
-| Random Forest, alert at 0.5 | 0.90 | 0.21 | 0.06 | 0.09 | 0.71 |
-| Gradient Boosting, alert at 0.5 | 0.90 | 0.19 | 0.05 | 0.08 | 0.76 |
-| **Logistic Regression, deployed** (calibrated, alert at training pit rate 7.7%) | 0.72 | 0.19 | 0.67 | **0.29** | 0.75 |
+| Logistic Regression | 0.76 | 0.20 | 0.63 | 0.31 | 0.75 |
+| Random Forest | 0.90 | 0.21 | 0.06 | 0.09 | 0.71 |
+| Gradient Boosting | 0.90 | 0.19 | 0.05 | 0.08 | 0.76 |
 
-The first three rows are from `outputs/reports/global_model_metrics.csv`. The last
-row is from `outputs/reports/deployed_model_metrics.csv`. Calibration is a
-monotone rescaling, so ROC-AUC is the same for both logistic rows.
-
-Best model by F1 before calibration: **logistic regression** (saved to
-`models/global/pit_strategy_model.pkl`). High tree-model accuracy is mostly the
-majority class; F1/recall show the real difficulty.
+High tree-model accuracy is mostly the majority class.
 
 ## What drives predictions
 
-Permutation importance (computed on a sample of all laps, including training
-races) ranks **race progress** features highest: `lap_percentage`, then
-`lap_number`. Three pit-history features score the same and come next:
-`laps_since_last_pit`, `laps_since_pit` and `current_stint_lap`. Then `total_laps`
-and `is_pit_lap`. Safety-car/VSC flags contribute weakly. In other words, *when*
-in the race a lap occurs and how long a driver has been on the current stint
-matter most; track-status flags are secondary for this target.
+Permutation importance (computed on a sample of all laps, including training races) ranks `lap_percentage` highest by a
+wide margin, then `is_pit_lap`, `compound_HARD`, `round_number` and `has_pitted`. Track-status flags are secondary for
+this target. `round_number` is the calendar position, which moves between seasons, so part of what it carries may be
+specific to these calendars. That was not tested.
 
 ## Weather experiment
 
@@ -128,9 +156,13 @@ Full numbers are in `outputs/reports/weather_grouped_cv_summary.csv`,
 One possible reason for the weak result is that weather changes little within a
 race, so it can act as a label for the race. That was not tested.
 
-## Calibration and the alert rule (saved model)
+## Earlier work: calibrating the 2025-only logistic model
 
-The saved model uses `class_weight="balanced"`. That weighting makes the rare pit
+This model was deployed before the three-season one. The scripts named here (`compare_calibration.py`,
+`benchmark_calibration.py`) are kept as a record of that work. `benchmark_calibration.py` runs only against the model
+saved in commit `135e88d`.
+
+That model used `class_weight="balanced"`. That weighting makes the rare pit
 class look as common as the rest, so the raw scores run far too high. On the
 corrected stops, the uncalibrated model averages 36.1% on the six held-out races
 when a stop follows 8.7% of laps. Its Brier score is 0.188, against 0.079 for
@@ -138,7 +170,7 @@ always predicting the training pit rate.
 
 **Fix.** Sigmoid (Platt) scaling, fitted on leave-one-race-out scores from the 18
 training races only. No held-out race takes part in the fit. The calibration is
-recorded in `models/global/model_metadata.json`.
+recorded in that commit's `model_metadata.json`.
 
 The candidates and the choice rule are in `src/models/compare_calibration.py`
 (output: `outputs/reports/calibration_comparison.csv`). Each candidate is scored
@@ -173,22 +205,20 @@ F1 at the alert threshold):
 
 The calibrated model beats the constant rate on 5 of 6 held-out races and loses
 Monaco (`outputs/reports/calibration_benchmark_by_race.csv`). The Brier gain is
-small and not settled on six races (see [limitations](limitations.md)).
+small and not settled on six races.
 
 **Threshold sweep, for comparison.** `src/models/evaluate_thresholds.py` picked a
 threshold of 0.11 as the best F1 on the training races. On the six held-out races
-it scored a pooled F1 of 0.236, against 0.290 for the alert rule
-(`outputs/reports/threshold_test_by_race.csv`). The app uses the alert rule.
+it scored a pooled F1 of 0.236, against 0.290 for the alert rule.
 
-Per-race F1 at the alert threshold runs from 0.172 (Monaco) to 0.480 (Abu Dhabi)
-(`outputs/reports/race_level_model_metrics.csv`).
+Per-race F1 at the alert threshold ran from 0.172 (Monaco) to 0.480 (Abu Dhabi).
 
-**Calibration limits.** Scores above 30% run too high. In the 34%, 44% and 55%
-bins of `outputs/reports/calibration_curve.csv`, the observed rate is 10.5%, 7.1%
-and 4.8%. Late laps also run high; see [limitations](limitations.md).
+**Calibration limits.** Scores above 30% ran far too high (42% on average, 12% observed), and so did the last five laps
+(6.4% against 1.0%).
 
 **A more complex model was rejected.** Boosted trees with pace and tyre rule
 features were tried over 12 rounds. They did better on the training races
 (left-out ROC-AUC 0.827 against 0.733) and worse on the held-out races (0.734
-against 0.748), so the calibrated logistic model stays. The rules and results are
+against 0.748), so the calibrated logistic model stayed at that point. The deployed booster
+is simpler: scikit-learn defaults, the original features, and three times the races. The rules and results are
 in `docs/superpowers/plans/2026-12-30-better-predictions.md`.

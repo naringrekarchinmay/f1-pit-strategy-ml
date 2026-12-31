@@ -53,7 +53,8 @@ with deck():
             "Train races": meta.get("n_train_races", "n/a"),
             "Test races": meta.get("n_test_races", "n/a"),
         })
-        st.caption(f"Validation: {meta.get('validation', 'n/a')}")
+        seasons = ", ".join(str(year) for year in meta.get("seasons", []))
+        st.caption(f"Seasons: {seasons or 'n/a'}. Validation: {meta.get('validation', 'n/a')}.")
     else:
         st.info("No trained model metadata found. Run `python src/models/train_global_model.py`.")
 
@@ -62,7 +63,9 @@ with deck():
         """
         - Predictions are **educational/exploratory**, not professional strategy software.
         - The pit target is imbalanced; recall/precision are modest and reported honestly.
-        - Weather was joined and tested, but did not clearly improve the model, so it is **not used**.
-        - Pit detection relies on FastF1 timing fields, which occasionally miss laps.
+        - The model learned from 2023 to 2025, but this app shows the 2025 races only.
+        - Monaco is the weak spot: always guessing the average rate beats the model there in all three seasons.
+        - Weather was joined and tested on 2025, but did not clearly improve the model, so it is **not used**.
+        - Pit detection relies on FastF1 and OpenF1 timing, which occasionally misses laps.
         """
     )

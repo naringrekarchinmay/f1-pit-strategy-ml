@@ -53,8 +53,10 @@ with deck():
             st.session_state["race"] = picked["selection"]["points"][0]["x"]
             st.switch_page(REPLAY)
     st.caption(
-        "Built on [FastF1](https://docs.fastf1.dev/) data. Predictions are exploratory and educational, "
-        "not professional race strategy software."
+        "Race data for 2025 comes from [FastF1](https://docs.fastf1.dev/). The model also learned from 2023 and 2024 "
+        "data by [OpenF1](https://openf1.org/), used under "
+        "[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and converted to this project's format. "
+        "Predictions are exploratory and educational, not professional race strategy software."
     )
     with st.expander("Artifact status"):
         for name, found in dataset_status().items():
