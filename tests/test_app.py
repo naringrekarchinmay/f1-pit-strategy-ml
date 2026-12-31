@@ -71,6 +71,26 @@ def test_predictions_page_scores_a_race(monkeypatch):
     assert table["pit_probability"].between(0, 1).all() and table["pit_probability"].nunique() > 50
 
 
+def test_changed_files_are_read_again(tmp_path, monkeypatch):
+    # The live app keeps running through a deploy, so it must notice new files by itself.
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "app"))
+    import os
+
+    import _shared
+
+    monkeypatch.setattr(_shared, "MODEL_DIR", tmp_path)
+    csv, model = tmp_path / "x.csv", tmp_path / "pit_strategy_model.pkl"
+    for version in (1, 2):
+        csv.write_text(f"a\n{version}\n")
+        joblib.dump(version, model)
+        for path in (csv, model):
+            os.utime(path, ns=(version, version))
+        assert _shared.safe_read_csv(str(csv))["a"].tolist() == [version]
+        assert _shared.load_model() == version
+    monkeypatch.setattr(_shared.pd, "read_csv", lambda _: pytest.fail("an unchanged file was read again"))
+    assert _shared.safe_read_csv(str(csv))["a"].tolist() == [2]
+
+
 @pytest.mark.parametrize("page", PAGES)
 def test_page_renders_without_errors(page, monkeypatch):
     # `streamlit run` puts the entry script's folder on sys.path; AppTest does not.

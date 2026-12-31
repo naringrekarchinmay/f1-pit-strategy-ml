@@ -29,43 +29,49 @@ MODEL_DIR = PROJECT_ROOT / "models" / "global"
 YEAR = 2025
 
 
-@st.cache_data(show_spinner=False)
+def _changed_at(path: Path) -> int:
+    """When a file last changed. Used as a cache key, so a deploy that replaces it is noticed."""
+    return path.stat().st_mtime_ns
+
+
+@st.cache_data(show_spinner=False, max_entries=10)
+def _read_csv(path_str: str, changed_at: int) -> pd.DataFrame:
+    try:
+        return pd.read_csv(path_str)
+    except Exception:
+        return pd.DataFrame()
+
+
 def safe_read_csv(path_str: str) -> pd.DataFrame:
     """Read a CSV if it exists, else return an empty DataFrame."""
     path = Path(path_str)
-    if path.is_file():
-        try:
-            return pd.read_csv(path)
-        except Exception:
-            return pd.DataFrame()
-    return pd.DataFrame()
+    return _read_csv(path_str, _changed_at(path)) if path.is_file() else pd.DataFrame()
 
 
-@st.cache_data(show_spinner=False)
 def load_laps() -> pd.DataFrame:
     """Load the combined all-track laps dataset for the season shown."""
     return safe_read_csv(str(PROCESSED_DIR / str(YEAR) / "laps_all_tracks.csv"))
 
 
-@st.cache_data(show_spinner=False)
 def load_model_ready() -> pd.DataFrame:
     """Load the model-ready dataset for the season shown."""
     return safe_read_csv(str(PROCESSED_DIR / str(YEAR) / "model_ready_all_tracks.csv"))
 
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=1)
+def _read_model(path_str: str, changed_at: int):
+    try:
+        return joblib.load(path_str)
+    except Exception:
+        return None
+
+
 def load_model():
     """Load the trained global model, or None if not present."""
     path = MODEL_DIR / "pit_strategy_model.pkl"
-    if path.is_file():
-        try:
-            return joblib.load(path)
-        except Exception:
-            return None
-    return None
+    return _read_model(str(path), _changed_at(path)) if path.is_file() else None
 
 
-@st.cache_data(show_spinner=False)
 def load_metadata() -> dict:
     """Load model metadata JSON, or empty dict if not present."""
     path = MODEL_DIR / "model_metadata.json"
