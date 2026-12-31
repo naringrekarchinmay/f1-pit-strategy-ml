@@ -110,6 +110,19 @@ The join takes the latest reading from the same race at or before
 | `weather_time_seconds` | Session time of the reading used (audit column, not a feature) | float |
 | `weather_status` | `joined`, `no_lap_start_time` or `no_prior_reading` | string |
 
+### Race gap columns added to `model_ready_all_tracks.csv`
+
+From `src/features/race_gaps.py`. They use only what had happened when the driver finished the lap.
+
+| Column | Meaning | Type |
+|---|---|---|
+| `gap_ahead` | Seconds to the car one place ahead at the end of this lap (60 if none or more) | float |
+| `gap_behind` | Seconds to the car one place behind at the end of the lap before (60 if none or more) | float |
+| `field_pitted_share` | Share of rivals that have stopped | float |
+| `stops_vs_field` | Own stops minus the rivals' average | float |
+| `recent_stops_share` | Share of rivals that stopped since this driver began the lap two before this one | float |
+| `neighbour_stopped` | 1 if a car one place either side three laps ago has stopped since the same point | int |
+
 ## Metadata columns
 
 | Column | Meaning | Type | Required | Origin | ML use |

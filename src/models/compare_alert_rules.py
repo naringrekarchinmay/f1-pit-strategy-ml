@@ -2,7 +2,8 @@
 
 Rules: docs/superpowers/plans/2026-12-31-race-gaps-and-alerts.md. Without
 ``--final`` only training races are used. ``--final`` scores the winning rule,
-and today's rule, on 2026.
+and today's rule, on 2026. It scores the model saved at the time, so its report
+stops being a record of this test once the model is retrained.
 
 CLI::
 

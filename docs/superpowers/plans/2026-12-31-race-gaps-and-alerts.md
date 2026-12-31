@@ -61,8 +61,14 @@ If a step fails, the app stays as it is for that step and the result is written 
 ## Result, step 1: passed
 
 **Source check.** In the eight 2025 races loaded from both sources, `gap_ahead` agrees within a second on 96% to 100% of
-laps. The rival-stop features match closely in six. Australia is off by one stop, and Miami is far off because OpenF1 is
-missing 44% of its laps; the missing-lap rule would leave that race out.
+laps. The rival-stop features are the same in five. Three races differ:
+
+- **Great Britain:** OpenF1 has 20 cars and FastF1 has 19, so `field_pitted_share` differs by 0.04 on average.
+- **Australia:** 40 stops against 39, and `stops_vs_field`, the most used new feature, differs by 0.22 on average.
+- **Miami:** far off, because OpenF1 is missing 44% of its laps. The missing-lap rule would leave that race out.
+
+That was judged good enough to go on. Afterwards, the six held-out races from 2025, which are FastF1 data, improved too
+(Brier 0.0752 to 0.0735), so the gain is not only on one source.
 
 | Training races (53) | Mean log loss per race | Mean Brier per race | ROC-AUC | Races improved |
 |---|---|---|---|---|
