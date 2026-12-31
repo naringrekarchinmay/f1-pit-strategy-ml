@@ -56,7 +56,9 @@ f1-pit-strategy-ml/
 ├── app/
 │   ├── streamlit_app.py            # multi-track dashboard entry
 │   ├── _shared.py                  # cached loaders + sidebar filters
-│   └── pages/                      # 5 dashboard pages
+│   ├── _night.py                   # night-race look: track, navigation, replay
+│   ├── night/                      # 3D car, track scene, replay and CSS
+│   └── pages/                      # home + 5 dashboard pages
 ├── data/
 │   ├── raw/                        # FastF1 raw (incl. original Monaco CSVs)
 │   └── processed/2025/
@@ -199,7 +201,12 @@ a sample of all laps, including training races. Full write-up:
 streamlit run app/streamlit_app.py
 ```
 
-Pages: **Project Overview**, **Track Explorer**, **Strategy Comparison**,
+A 3D car drives through a night track behind every page. The Model Predictions
+page replays any 2025 race lap by lap, with the model's pit score for each driver.
+The car needs WebGL and loads three.js from cdnjs; without them the pages still
+work on a plain background. The Motion switch stops the scenery.
+
+Pages: **Home**, **Project Overview**, **Track Explorer**, **Strategy Comparison**,
 **Model Predictions**, **Explainability**. The app degrades gracefully — if an
 artifact (model, metrics, figures) is missing it shows guidance instead of
 crashing.

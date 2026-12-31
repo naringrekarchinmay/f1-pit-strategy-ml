@@ -1,0 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=Saira:wdth,wght@75..125,400..800&display=swap');
+:root { --ground:#071027; --ink:#f3f6ff; --mute:#a9b7da; --line:#26355f; --accent:#ff3355; --yel:#ffc906; --pad:clamp(16px,4vw,56px); }
+.stApp, .stApp button, .stApp input, .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp label, .stApp li, .stApp summary { font-family:Saira,sans-serif; }
+.stApp { background:var(--ground); color:var(--ink); }
+.stApp ::selection { background:var(--yel); color:var(--ground); }
+.stApp :focus-visible { outline:3px solid var(--yel); outline-offset:2px; }
+[data-testid="stHeader"] { background:transparent; height:0; min-height:0; }
+[data-testid="stToolbar"], [data-testid="stDecoration"] { display:none; }
+[data-testid="stMainBlockContainer"] { max-width:none; padding:0; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"], [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap:0; }
+.stMain, [data-testid="stAppViewContainer"] { background:transparent; }
+
+/* The track sits behind every page and never takes a click. */
+.st-key-track { position:fixed; inset:0; z-index:0; pointer-events:none; }
+.st-key-track * { height:100% !important; width:100% !important; }
+.st-key-track iframe { position:fixed; inset:0; border:0; }
+/* Must match the embedded page's scheme, or the browser paints it opaque. */
+.stApp iframe { color-scheme:dark !important; display:block; }
+.st-key-nav, .hero, .st-key-stage, .st-key-deck { position:relative; z-index:1; }
+
+/* Navigation */
+.st-key-nav { flex-direction:row; align-items:center; gap:2px; padding:12px var(--pad); overflow-x:auto; scrollbar-width:none; }
+.st-key-nav > div { width:auto !important; flex:none; }
+.st-key-nav > div:first-child { margin-right:auto; padding-right:20px; }
+.st-key-nav > div *:not([data-testid="stCheckbox"] *) { width:auto !important; white-space:nowrap; }
+.st-key-nav [data-testid="stCheckbox"] { margin-left:14px; }
+.brand { font-weight:700; font-stretch:112%; font-size:18px; }
+.st-key-nav a { padding:9px 12px; border-radius:0; border-bottom:3px solid transparent; background:none !important; }
+.st-key-nav a p { font-weight:600; font-size:16px; color:var(--mute); }
+.st-key-nav a:hover p, .st-key-nav [class*="st-key-on"] a p { color:var(--ink); }
+.st-key-nav [class*="st-key-on"] a { border-color:var(--accent); }
+
+/* Page openings */
+.hero { padding:clamp(16px,5vh,56px) var(--pad) 0; min-height:42vh; }
+.hero.tall { min-height:0; padding-top:clamp(20px,8vh,90px); }
+.stApp h1 { font-size:clamp(34px,4.6vw,64px); font-weight:750; font-stretch:115%; line-height:1.03; letter-spacing:-.02em; margin:0; padding:0; max-width:12ch; text-wrap:balance; color:var(--ink); }
+.hero p { margin:16px 0 0; max-width:min(42ch,36vw); font-size:18px; line-height:1.5; color:#cfd8f0; }
+.st-key-stage { padding:0 var(--pad); }
+.st-key-stage:has(.st-key-go) { padding-top:26px; padding-bottom:9vh; }
+.st-key-go button { background:var(--accent); color:#1c0208; border:0; border-radius:0; min-height:50px; padding:0 26px; clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%); }
+.st-key-go button p { font-weight:700; font-size:16px; }
+.st-key-go button:hover { background:var(--yel); color:#1c0208; }
+
+/* The panel that holds the working part of each page */
+.st-key-deck { background:#071027f0; border-top:3px solid var(--accent); padding:26px var(--pad) 48px; }
+.stApp h2, .stApp h3 { font-weight:700; font-stretch:112%; letter-spacing:-.01em; line-height:1.1; padding:0 0 12px; text-wrap:balance; }
+.stApp h2 { font-size:clamp(24px,2.2vw,32px); margin-top:26px; }
+.stApp h3 { font-size:clamp(20px,1.7vw,25px); margin-top:22px; }
+.st-key-deck p { line-height:1.55; }
+.st-key-deck [data-testid="stMarkdownContainer"] > p, .st-key-deck [data-testid="stMarkdownContainer"] li { max-width:72ch; }
+[data-testid="stCaptionContainer"] { opacity:1; color:var(--mute); }
+[data-testid="stCaptionContainer"] p { color:var(--mute); font-size:14px; }
+code { color:var(--yel) !important; background:#14224a !important; }
+
+.facts { display:flex; flex-wrap:wrap; gap:14px clamp(28px,5vw,72px); }
+.facts div { display:flex; flex-direction:column-reverse; }
+.facts b { font-size:clamp(28px,3vw,44px); line-height:1.05; font-weight:750; font-stretch:115%; font-variant-numeric:tabular-nums; }
+.facts span { color:var(--mute); }
+.versus { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,3fr); gap:6px 24px; align-items:center; }
+.versus > span { grid-row:span 2; font-weight:600; }
+.versus div { display:grid; grid-template-columns:minmax(0,1fr) 190px; gap:14px; align-items:center; }
+.versus div:nth-of-type(even) { margin-bottom:16px; }
+.versus i { display:block; height:14px; background:#1c2c5b; }
+.versus i s { display:block; height:100%; }
+.versus em { font-style:normal; font-variant-numeric:tabular-nums; }
+
+/* Widgets */
+[data-baseweb="select"] > div { background:#14224a !important; border:1px solid #3b4f8a !important; border-radius:0 !important; min-height:44px; }
+[data-baseweb="tag"] { background:#2b3f7c !important; border-radius:0 !important; }
+[data-testid="stWidgetLabel"] p { font-weight:600; font-size:16px; }
+[data-testid="stExpander"] details, [data-testid="stAlert"] > div { border-radius:0; border-color:var(--line); }
+[data-testid="stImage"] img { max-width:900px; border-radius:0; mix-blend-mode:lighten; }
+
+@media (max-width:760px) {
+  .st-key-nav > div:first-child { padding-right:12px; }
+  .hero p { font-size:16px; }
+  .versus { grid-template-columns:minmax(0,1fr); } .versus div { grid-template-columns:minmax(0,1fr) 130px; }
+}
+/* Tall screens put the car below the text instead of beside it. */
+@media (max-aspect-ratio:1/1) { .hero { min-height:58vh; } .hero.tall { min-height:62vh; } .hero p { max-width:52ch; } }
+@media (prefers-reduced-motion:reduce) { .stApp * { transition:none !important; } }
