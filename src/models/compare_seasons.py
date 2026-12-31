@@ -27,6 +27,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.features.race_gaps import RACE_GAP_COLUMNS  # noqa: E402
 from src.models.train_global_model import (  # noqa: E402
     REPORTS_DIR,
     build_models,
@@ -61,7 +62,7 @@ def main() -> None:
         return io.BytesIO(subprocess.check_output(["git", "show", f"{SHIPPED_REF}:models/global/{name}"],
                                                   cwd=PROJECT_ROOT))
 
-    df = load_seasons()
+    df = load_seasons().drop(columns=RACE_GAP_COLUMNS)  # added after this comparison
     X, y, names = select_features(df)
     y = y.to_numpy()
     races = df["race_name"] + " " + df["year"].astype(str)

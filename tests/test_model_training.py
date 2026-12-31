@@ -119,4 +119,4 @@ def test_training_calibrates_on_training_races_only(tmp_path, monkeypatch):
     train = df[~df["race_name"].isin(meta["test_races"])]
     assert set(seen) == set(train["race_name"])
     assert meta["n_train_races"] == 2 * train["race_name"].nunique()
-    assert meta["alert_threshold"] == pytest.approx(train["will_pit_next_3_laps"].mean())
+    assert meta["training_pit_rate"] == pytest.approx(train["will_pit_next_3_laps"].mean())

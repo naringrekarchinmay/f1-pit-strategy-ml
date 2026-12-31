@@ -118,7 +118,8 @@ with deck():
         )
         st.caption(
             "The chosen threshold maximises F1 on out-of-fold predictions from training races only. "
-            f"The charts above alert at {alert:.1%}, the share of training laps with a stop coming."
+            f"The charts above alert at {alert:.1%}. That line was picked on the training races to cut false "
+            "alerts while still warning of two thirds of the stops."
         )
 
     st.subheader("Calibration (held-out test races)")
@@ -144,8 +145,8 @@ with deck():
         chart(fig)
         st.caption(
             "Lower Brier scores are better. The dashed line is perfect calibration. These are the 17 held-out "
-            "races from 2023 to 2025. High chances run too high: values above 30% (6% of laps) averaged 37%, "
-            "and a stop followed 27% of the time. Over the last 5 laps the average chance was 2.4%, and a "
+            "races from 2023 to 2025. High chances run too high: values above 30% (5% of laps) averaged 40%, "
+            "and a stop followed 34% of the time. Over the last 5 laps the average chance was 2.4%, and a "
             "stop followed 0.9% of the time."
         )
 

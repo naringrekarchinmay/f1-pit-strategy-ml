@@ -29,6 +29,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.features.build_features import WEATHER_COLUMNS  # noqa: E402
+from src.features.race_gaps import RACE_GAP_COLUMNS  # noqa: E402
 from src.models.train_global_model import (  # noqa: E402
     PROCESSED_DIR,
     REPORTS_DIR,
@@ -104,6 +105,7 @@ def main() -> None:
     args = parser.parse_args()
 
     df = load_model_ready(PROCESSED_DIR / str(args.year) / "model_ready_all_tracks.csv")
+    df = df.drop(columns=RACE_GAP_COLUMNS)  # added after this comparison
     groups = df["race_name"]
     matrices = {arm: select_features(df, extra)[:2] for arm, extra in ARMS.items()}
     X_base, y = matrices["without_weather"]

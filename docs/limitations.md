@@ -6,27 +6,26 @@ should not be used to make real strategic decisions.
 
 ## Modeling limitations
 
-- **Modest predictive performance.** The deployed model (calibrated gradient boosting, trained on 53 races from 2023 to
-  2025) reaches ROC-AUC 0.75 and F1 0.26 for `will_pit_next_3_laps` on 17 **held-out races**, with the alert at the
-  training pit rate. Recall is 0.69 and precision is 0.16.
+- **Modest predictive performance.** On the 23 races of 2026, which it never trained on, the deployed model (calibrated
+  gradient boosting) reaches ROC-AUC 0.77 and Brier 0.0755 for `will_pit_next_3_laps`, against 0.0835 for always guessing
+  the average rate.
 - **Class imbalance.** About 8% of driver-laps are positive (a pit within the next 3 laps). Accuracy is therefore a
   misleading metric; we report precision, recall, F1 and ROC-AUC alongside it.
-- **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
-  races. It loses all three Monaco races and Italy 2025.
-- **The gain over the constant rate was not settled until 2026.** Resampling the 11 fresh races puts the Brier difference between
-  -0.0092 and +0.0038. On the 23 races of 2026 it is between -0.0090 and -0.0027.
-- **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
-- **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
-  the alert flags 36% of laps, and a stop follows 16% of those.
-- **High scores run too high.** Scores above 30% (6% of held-out laps) average 37%, and a stop followed 27% of the time.
-  Over the last five laps the average is 2.4% and the observed rate is 0.9%.
-- **It runs slightly high on the fresh races.** The average score is 9.7% and the observed rate is 8.2%.
-- **Few held-out circuits.** The 17 held-out races come from only 6 circuits. Race-level F1 varies from 0.04 (Monaco
-  2024) to 0.54 (Abu Dhabi 2023).
-- **Weaker at unknown circuits.** On 2026 the Brier gain over the constant rate is 0.0027 at 7 circuits it was not
-  trained on and 0.0074 at 16 it knows. It loses in Azerbaijan, Canada, Italy and Monaco.
-- **The held-out races have now been used.** 2026 has been scored once, without studying its errors, so it can serve one
-  more fair check.
+- **It beats always guessing the average rate in 20 of the 23 races of 2026.** The gain holds up when the races are
+  resampled (Brier difference -0.0082, 95% range -0.0118 to -0.0042). It loses in Canada, Italy and Monaco.
+- **Monaco is the weak spot.** The model loses to the average rate there in all four seasons.
+- **Most alerts are still false alarms.** On 2026 they fire on 24% of laps, and a stop follows 22% of those. They warn of
+  64% of the stops, against 75% with the older, looser alert line.
+- **High scores run too high.** On the 17 held-out races from 2023 to 2025, scores above 30% (5% of laps) average 40%, and
+  a stop followed 34% of the time. Over the last five laps the average is 2.4% and the observed rate is 0.9%.
+- **2026 has been used three times:** once to test the model before this one, once for race gaps and once for the alert
+  line. The marks were set each time before scoring, but another change needs races not used so far.
+- **Weaker at unknown circuits.** Before race gaps were added, the 2026 Brier gain over the average rate was 0.0027 at 7
+  circuits the model was not trained on and 0.0074 at 16 it knows. This was not measured again.
+- **A rival's stop is confirmed with a little hindsight.** Whether a pit lane visit counts as a stop depends on that
+  car's next lap, so the rival-stop features inherit it. Nothing else in them looks ahead.
+- **Few held-out circuits.** The 17 held-out races from 2023 to 2025 come from only 6 circuits. Race-level F1 is lowest
+  at Monaco (0.06 in 2024).
 - **Race-aware validation lowers scores on purpose.** We hold entire circuits out
   of training (GroupShuffleSplit on `race_name`). Random row splitting would
   produce higher but misleading numbers because laps from the same race are

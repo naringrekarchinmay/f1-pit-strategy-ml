@@ -64,7 +64,7 @@ with deck():
         - Predictions are **educational/exploratory**, not professional strategy software.
         - The pit target is imbalanced; recall/precision are modest and reported honestly.
         - The model learned from 2023 to 2025, but this app shows the 2025 races only.
-        - Monaco is the weak spot: always guessing the average rate beats the model there in all three seasons.
+        - Monaco is the weak spot: always guessing the average rate beats the model there in every season tested.
         - Weather was joined and tested on 2025, but did not clearly improve the model, so it is **not used**.
         - Pit detection relies on FastF1 and OpenF1 timing, which occasionally misses laps.
         """

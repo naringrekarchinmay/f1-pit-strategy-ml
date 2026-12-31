@@ -82,8 +82,8 @@ f1-pit-strategy-ml/
 │   └── reports/                    # metrics + markdown summaries
 ├── src/
 │   ├── data/                       # load_fastf1_data, load_openf1_data, build_all_tracks_dataset
-│   ├── features/                   # build_features
-│   ├── models/                     # train, explain, compare_seasons, check_new_season, compare_weather, evaluate_thresholds, compare_calibration, benchmark_calibration
+│   ├── features/                   # build_features, race_gaps
+│   ├── models/                     # train, explain, compare_seasons, check_new_season, compare_race_gaps, compare_alert_rules, compare_weather, evaluate_thresholds, compare_calibration, benchmark_calibration
 │   └── analysis/                   # track_comparison
 ├── tests/                          # pytest suite
 └── docs/                           # data dictionary, workflow, modeling, limitations
@@ -100,7 +100,7 @@ drivers**.
 
 `src/features/build_features.py` turns the combined laps into a model-ready
 dataset with **leakage-safe** features only (race context, position, tyre/stint,
-past-only pit history, track-status flags). It also joins weather onto each lap
+past-only pit history, track-status flags, gaps between cars, rivals' stops). It also joins weather onto each lap
 for the experiment below; the deployed model does not use those columns. See
 [docs/modeling_notes.md](docs/modeling_notes.md) for the full feature list and
 the columns explicitly excluded to prevent leakage.
@@ -114,49 +114,37 @@ Baselines: **Logistic Regression**, **Random Forest**, **Gradient Boosting**.
 which leaks within-race correlations and inflates scores. Headline numbers are
 reported on held-out races only.
 
-### Results (held-out races)
+### Results
 
 The deployed model is **gradient boosting trained on 53 races from 2023, 2024 and 2025**. Six circuits (Abu Dhabi,
-Emilia Romagna, Great Britain, Italy, Monaco and Qatar) are held out of training in every season. The rules and the
-pass marks were written down before the 2023 and 2024 data was looked at, and the 11 fresh races were scored once
-([plan and results](docs/superpowers/plans/2026-12-31-more-seasons.md)).
+Emilia Romagna, Great Britain, Italy, Monaco and Qatar) are held out of training in every season, and the whole 2026
+season is used for testing only. Rules and pass marks were written down before each test.
 
-| Races | Model | Average score | Observed rate | Brier | ROC-AUC | F1 | Precision | Recall |
-|---|---|---|---|---|---|---|---|---|
-| 11 fresh races, 2023 and 2024 | **Gradient boosting, 3 seasons (deployed)** | 9.7% | 8.2% | **0.0723** | **0.747** | **0.251** | 0.154 | 0.685 |
-| | Logistic regression, 2025 only (before) | 8.5% | 8.2% | 0.0829 | 0.644 | 0.204 | 0.126 | 0.542 |
-| | Constant training rate | 8.6% | 8.2% | 0.0754 | 0.500 | n/a | n/a | n/a |
-| 6 races, 2025 (looked at before) | **Gradient boosting, 3 seasons (deployed)** | 9.0% | 8.7% | **0.0752** | **0.762** | 0.277 | 0.172 | 0.705 |
-| | Logistic regression, 2025 only (before) | 6.9% | 8.7% | 0.0774 | 0.748 | **0.290** | 0.185 | 0.667 |
+| Model on the 23 races of 2026 | Brier | Log loss | ROC-AUC | Alert on this share of laps | Alerts followed by a stop |
+|---|---|---|---|---|---|
+| **Deployed:** 3 seasons, race gaps, alert at 12.5% | **0.0755** | **0.2662** | **0.772** | **24%** | **22.3%** |
+| Before: 3 seasons, no race gaps, alert at 8.6% | 0.0775 | 0.2730 | 0.755 | 35% | 18.7% |
+| Older: logistic regression, 2025 only, alert at 7.7% | 0.0802 | 0.2885 | 0.699 | 39% | 15.1% |
+| Always guessing the average rate | 0.0835 | 0.3072 | 0.500 | n/a | n/a |
 
-F1, precision and recall are at each model's alert threshold, the pit rate of its training laps. That is 8.6% for the
-deployed model and 7.7% for the one before.
+How it got here, with the rules and full results of each step:
 
-- **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
-  races. It loses all three Monaco races and Italy 2025.
-- **The gain over the constant rate was not settled on these races** (2026 settled it, see below). Resampling the 11 fresh races puts the Brier difference between
-  -0.0092 and +0.0038.
-- **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
-- **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
-  the alert flags 36% of laps, and a stop follows 16% of those.
-- **High scores run too high.** Scores above 30% (6% of held-out laps) average 37%, and a stop followed 27% of the time.
-  Over the last five laps the average is 2.4% and the observed rate is 0.9%.
-- **Both the model type and the amount of data changed,** so the gain is not from the new seasons alone.
+1. [Three seasons and gradient boosting](docs/superpowers/plans/2026-12-31-more-seasons.md) instead of logistic
+   regression on 2025 only.
+2. [A test on 2026](docs/superpowers/plans/2026-12-31-test-on-2026.md), a season that model had never seen.
+3. [Race gaps, rivals' stops and a stricter alert line](docs/superpowers/plans/2026-12-31-race-gaps-and-alerts.md).
 
-### Test on the 2026 season
+On the 17 held-out races from 2023 to 2025 the deployed model has Brier 0.0703, ROC-AUC 0.776 and F1 0.30.
 
-The deployed model was then scored once, unchanged, on all 23 races of 2026, a season it had never seen
-([rules and results](docs/superpowers/plans/2026-12-31-test-on-2026.md)):
-
-| Model | Average score (observed 9.2%) | Log loss | Brier | ROC-AUC | Alerts followed by a stop | Stops caught | Last five laps (observed 0.1%) |
-|---|---|---|---|---|---|---|---|
-| **Gradient boosting, 3 seasons (deployed)** | 9.5% | **0.2730** | **0.0775** | **0.755** | 18.7% | 70.8% | 2.7% |
-| Logistic regression, 2025 only (before) | 7.7% | 0.2885 | 0.0802 | 0.699 | 15.1% | 64.6% | 7.5% |
-| Constant training rate | 8.6% | 0.3072 | 0.0835 | 0.500 | n/a | n/a | 8.6% |
-
-It beats always guessing the average rate in 19 of 23 races, and resampling the races shows the gain is real (Brier
-difference -0.0061, 95% range -0.0090 to -0.0027). It still loses in Azerbaijan, Canada, Italy and Monaco, and it is
-weaker at circuits it has no data for.
+- **It beats always guessing the average rate in 20 of the 23 races of 2026.** The gain holds up when the races are
+  resampled (Brier difference -0.0082, 95% range -0.0118 to -0.0042). It loses in Canada, Italy and Monaco.
+- **Monaco is the weak spot.** The model loses to the average rate there in all four seasons.
+- **Most alerts are still false alarms.** On 2026 they fire on 24% of laps, and a stop follows 22% of those. They warn of
+  64% of the stops, against 75% with the older, looser alert line.
+- **High scores run too high.** On the 17 held-out races from 2023 to 2025, scores above 30% (5% of laps) average 40%, and
+  a stop followed 34% of the time. Over the last five laps the average is 2.4% and the observed rate is 0.9%.
+- **2026 has been used three times:** once to test the model before this one, once for race gaps and once for the alert
+  line. The marks were set each time before scoring, but another change needs races not used so far.
 
 The target is imbalanced: a stop follows about 8% of laps within three laps. Accuracy is therefore misleading, and
 these are honest, modest results, not a solved problem.
@@ -210,9 +198,10 @@ version.
 ### Calibration and the alert rule
 
 The deployed model's scores are rescaled with sigmoid (Platt) scaling, fitted on scores for circuits the model had not
-seen. The held-out circuits take no part in the fit. The app raises an alert when a lap's score is at or above the
-training pit rate, 8.6%. A calibrated score rarely passes 0.5, so the alert means "more likely than usual", not "a stop
-is likely". The rule was fixed in advance and not tuned.
+seen. The held-out circuits take no part in the fit. The app raises an alert when a lap's score is at or above
+12.5%. The training pit rate is 8.6% and a calibrated score rarely passes 0.5, so the alert means "clearly more likely
+than usual", not "a stop is likely". The line was picked on the training races: the strictest one that still warns of two
+thirds of the stops.
 
 Calibration was first added to the 2025-only logistic model, whose raw scores averaged 36.1% when a stop followed 8.7%
 of laps. That work, and the richer boosted trees that were tried and rejected on 18 races, is described in
@@ -263,8 +252,8 @@ The source data resets tyre age there, so the rule cannot see them.
 
 ## Explainability summary
 
-Permutation importance ranks `lap_percentage` (how far into the race) highest by a wide margin, then `is_pit_lap`,
-`compound_HARD`, `round_number` and `has_pitted`. Safety-car/VSC flags contribute weakly for this target. The permutation scores were computed on
+Permutation importance ranks `lap_percentage` (how far into the race) highest, then `stops_vs_field` (own stops against
+the rivals' average), `compound_HARD`, `is_pit_lap` and `field_pitted_share`. Safety-car/VSC flags contribute weakly for this target. The permutation scores were computed on
 a sample of all laps, including training races. Full write-up:
 [outputs/reports/model_explainability_summary.md](outputs/reports/model_explainability_summary.md).
 
@@ -309,6 +298,8 @@ python src/models/compare_weather.py --year 2025       # takes several minutes
 python src/models/evaluate_thresholds.py
 python src/models/compare_seasons.py
 python src/models/check_new_season.py --year 2026
+python src/models/compare_race_gaps.py
+python src/models/compare_alert_rules.py
 
 # Dashboard
 streamlit run app/streamlit_app.py
