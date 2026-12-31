@@ -1,13 +1,13 @@
 """Threshold choice and calibration for the deployed (saved) model.
 
 The threshold is chosen from out-of-fold predictions on the training races only
-(leave-one-race-out within them, calibrating inside each fold). The saved model
+(each circuit scored and calibrated without itself). The saved model
 is then scored on the held-out races at that threshold and at its alert
 threshold. The model itself is not changed.
 
 CLI::
 
-    python src/models/evaluate_thresholds.py --year 2025
+    python src/models/evaluate_thresholds.py
 """
 from __future__ import annotations
 
@@ -23,10 +23,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import brier_score_loss, f1_score, precision_score, recall_score
-from sklearn.model_selection import LeaveOneGroupOut
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
@@ -34,12 +32,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src import plotting as pal  # noqa: E402
 from src.models.train_global_model import (  # noqa: E402
+    DEPLOYED_MODEL,
     FIGURES_DIR,
     MODEL_DIR,
-    PROCESSED_DIR,
     REPORTS_DIR,
-    calibrate_logistic,
-    load_model_ready,
+    left_out_chances,
+    left_out_scores,
+    load_seasons,
     select_features,
 )
 from src.plotting import apply_dark_theme  # noqa: E402
@@ -81,26 +80,21 @@ def by_race(y, proba, races, threshold: float, label: str) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Threshold and calibration analysis.")
-    parser.add_argument("--year", type=int, default=2025)
-    args = parser.parse_args()
+    parser.parse_args()
 
-    df = load_model_ready(PROCESSED_DIR / str(args.year) / "model_ready_all_tracks.csv")
+    df = load_seasons()
     X, y, names = select_features(df)
     meta = json.loads((MODEL_DIR / "model_metadata.json").read_text())
     if names != meta["features"]:
         raise SystemExit("Dataset features do not match the saved model.")
     model = joblib.load(MODEL_DIR / "pit_strategy_model.pkl")
 
-    races = df["race_name"]
-    test = races.isin(meta["test_races"]).to_numpy()
+    races = df["race_name"] + " " + df["year"].astype(str)
+    test = df["race_name"].isin(meta["test_races"]).to_numpy()
     train = ~test
 
-    X_train, y_train, train_races = X[train], y[train], races[train]
-    oof = np.empty(len(X_train))
-    for fit, out in LeaveOneGroupOut().split(X_train, y_train, train_races):
-        fold = clone(model).fit(X_train.iloc[fit], y_train.iloc[fit])
-        calibrate_logistic(fold, X_train.iloc[fit], y_train.iloc[fit], train_races.iloc[fit])
-        oof[out] = fold.predict_proba(X_train.iloc[out])[:, 1]
+    circuits = df["race_name"][train]
+    oof = left_out_chances(left_out_scores(DEPLOYED_MODEL, X[train], y[train], circuits), y[train], circuits)
     sweep = sweep_thresholds(y[train], oof)
     chosen = best_threshold(sweep)
     sweep.to_csv(REPORTS_DIR / "threshold_sweep_training_oof.csv", index=False)

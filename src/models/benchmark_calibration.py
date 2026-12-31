@@ -1,4 +1,6 @@
-"""Before and after, on the six held-out races.
+"""Before and after calibrating the 2025-only logistic model, on the six held-out races.
+
+A record of finished work: it needs the model saved in commit 135e88d.
 
 The old model and its features both come from ``--before-ref``, with alerts at
 0.5. It is scored against the stops as then recorded, and again against the

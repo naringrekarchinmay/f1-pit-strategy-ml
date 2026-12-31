@@ -1,6 +1,6 @@
-"""Build a combined 2025 multi-track lap dataset from FastF1.
+"""Build a combined multi-track lap dataset for one season from FastF1.
 
-Loops over the full 2025 race calendar, calls the reusable loader in
+Loops over the season's race calendar, calls the reusable loader in
 :mod:`src.data.load_fastf1_data` for each race, saves per-race CSVs, then
 combines all successfully loaded races into a single dataset and writes a build
 summary report.
@@ -72,6 +72,10 @@ RACES_2025: list[str] = [
     "Abu Dhabi",
 ]
 
+# Races on the 2025 list that a season did not hold. Asking FastF1 for one would
+# fall back to fuzzy name matching and could load a different race.
+NOT_HELD: dict[int, set[str]] = {2023: {"China", "Emilia Romagna"}}
+
 SUMMARY_COLUMNS: list[str] = [
     "year",
     "race_name",
@@ -96,7 +100,9 @@ def build_all_tracks(
     Each race is wrapped in try/except so one failure does not stop the build.
     Per-race CSVs are written via :func:`save_race_outputs`.
     """
-    race_list = races if races is not None else RACES_2025
+    race_list = races if races is not None else [
+        r for r in RACES_2025 if r not in NOT_HELD.get(year, set())
+    ]
     setup_fastf1_cache()
 
     rows: list[dict] = []
@@ -139,9 +145,9 @@ def build_all_tracks(
 def drop_false_stops(laps: pd.DataFrame) -> pd.DataFrame:
     """Blank pit lane visits that are not stops, then recount stops and stints.
 
-    A pit-in is not a stop on a driver's last recorded lap, or when the safety
-    car led the field through the pit lane: safety car on this or the next lap,
-    same compound, and the tyres one lap older afterwards. A pit-out with no
+    A pit-in is not a stop on a driver's last recorded lap, or when a safety car
+    or red flag sent the field into the pit lane: either one on this or the next
+    lap, same compound, and the tyres one lap older afterwards. A pit-out with no
     earlier stop is blanked too, including on lap 1. Row order is kept.
     """
     out = laps.copy()
@@ -149,9 +155,9 @@ def drop_false_stops(laps: pd.DataFrame) -> pd.DataFrame:
     keys = [d["year"], d["race_name"], d["driver"]]
     later = d.groupby(keys, sort=False)[["track_status", "compound", "tyre_life"]].shift(-1)
     pit_in = d["pit_in_time"].notna()
-    safety_car = (d["track_status"].astype(str).str.contains("4")
-                  | later["track_status"].astype(str).str.contains("4"))
-    drive_through = (safety_car & (later["compound"] == d["compound"])
+    neutralised = (d["track_status"].astype(str).str.contains("[45]")
+                   | later["track_status"].astype(str).str.contains("[45]"))
+    drive_through = (neutralised & (later["compound"] == d["compound"])
                      & (later["tyre_life"] == d["tyre_life"] + 1))
     last_lap = ~d.duplicated(["year", "race_name", "driver"], keep="last")
     stop = pit_in & ~drive_through & ~last_lap
@@ -215,7 +221,7 @@ def combine_race_files(summary_df: pd.DataFrame, year: int, write: bool = True) 
 def main() -> None:
     """CLI entry point: build all races, combine, and write the summary report."""
     parser = argparse.ArgumentParser(
-        description="Build the combined 2025 multi-track lap dataset."
+        description="Build one season's combined multi-track lap dataset."
     )
     parser.add_argument("--year", type=int, default=2025, help="Season year (default: 2025)")
     parser.add_argument(
@@ -227,7 +233,8 @@ def main() -> None:
     combined = combine_race_files(summary_df, args.year, write=True)
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    summary_path = REPORTS_DIR / "all_tracks_build_summary.csv"
+    suffix = "" if args.year == 2025 else f"_{args.year}"
+    summary_path = REPORTS_DIR / f"all_tracks_build_summary{suffix}.csv"
     summary_df.to_csv(summary_path, index=False)
 
     n_ok = int((summary_df["status"] == "success").sum())

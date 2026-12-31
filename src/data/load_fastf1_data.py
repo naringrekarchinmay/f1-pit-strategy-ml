@@ -273,7 +273,7 @@ def load_race_session(year: int, race_name: str, session_type: str = "R"):
         else:
             logger.warning("Falling back to FastF1 name matching for '%s'.", race_name)
             session = fastf1.get_session(year, race_name, session_type)
-        session.load()
+        session.load(telemetry=False)  # car telemetry is large and unused here
     except Exception as exc:  # noqa: BLE001 - re-raised with context below
         logger.error("Failed to load %s %s (%s): %s", year, race_name, session_type, exc)
         raise

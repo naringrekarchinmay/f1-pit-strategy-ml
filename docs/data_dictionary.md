@@ -3,7 +3,8 @@
 This dictionary documents the **standardized snake_case schema** produced by the
 reusable loader (`src/data/load_fastf1_data.py`) and combined by the all-tracks
 builder (`src/data/build_all_tracks_dataset.py`) into
-`data/processed/2025/laps_all_tracks.csv`.
+`data/processed/2025/laps_all_tracks.csv`. The 2023 and 2024 files have the same schema and come from
+[OpenF1](https://openf1.org/) via `src/data/load_openf1_data.py` (CC BY-NC-SA 4.0).
 
 Conventions:
 - **Type** is the logical type in the saved CSV (`int`, `float`, `string`, `bool`, `datetime`).
@@ -62,7 +63,7 @@ Conventions:
 `build_all_tracks_dataset.py` (`drop_false_stops`) keeps a pit-in as a stop unless:
 
 - it is the driver's last recorded lap of the race, or
-- the safety car (track status 4) was out on this lap or the next, and the car
+- the safety car or a red flag (track status 4 or 5) was out on this lap or the next, and the car
   came out on the same compound, one lap older.
 
 Non-stops are blanked in `pit_in_time`, `pit_in_lap`, and the pit-out columns.
@@ -113,6 +114,6 @@ The join takes the latest reading from the same race at or before
 
 | Column | Meaning | Type | Required | Origin | ML use |
 |---|---|---|---|---|---|
-| `source` | Data source identifier (`fastf1`) | string | Required | metadata | No (provenance) |
+| `source` | Data source identifier (`fastf1` or `openf1`) | string | Required | metadata | No (provenance) |
 | `source_file` | Path of the per-race output CSV this row came from | string | Required | metadata | No (provenance) |
 | `created_at` | UTC timestamp when the row was generated | datetime | Required | metadata | No (provenance) |

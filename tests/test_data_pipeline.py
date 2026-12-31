@@ -242,6 +242,7 @@ def test_drop_false_stops():
 
     laps = pd.concat([
         _stint("DRIVE_THROUGH", status=(1, 4, 4, 1)),
+        _stint("RED_FLAG", status=(1, 1, 5, 1)),
         _stint("SAME_TYRE", ages=(10, 11, 1, 2)),
         _stint("NO_SAFETY_CAR"),
         _stint("NEW_TYRE", status=(1, 4, 4, 1), compounds=("HARD", "HARD", "SOFT", "SOFT")),
@@ -251,7 +252,7 @@ def test_drop_false_stops():
 
     assert out.index.equals(laps.index) and list(out.columns[:len(laps.columns)]) == list(laps.columns)
     by_lap = {d: g.sort_values("lap_number") for d, g in out.groupby("driver")}
-    for driver in ("DRIVE_THROUGH", "LAST_LAP"):
+    for driver in ("DRIVE_THROUGH", "RED_FLAG", "LAST_LAP"):
         g = by_lap[driver]
         assert g[["pit_in_time", "pit_in_lap", "pit_out_time", "pit_out_lap"]].isna().all().all()
         assert not g["is_pit_lap"].any()
@@ -290,3 +291,21 @@ def test_combine_applies_the_stop_rule(tmp_path):
     _stint("DRIVE_THROUGH", status=(1, 4, 4, 1)).to_csv(path, index=False)
     summary = pd.DataFrame([{"race_name": "R", "status": "success", "output_path": str(path)}])
     assert combine_race_files(summary, 2025, write=False)["pit_in_time"].isna().all()
+
+
+def test_season_build_skips_races_that_were_not_held(monkeypatch):
+    import src.data.build_all_tracks_dataset as b
+
+    asked = []
+
+    def fake_load(year, race, session):
+        asked.append(race)
+        raise RuntimeError("no network in tests")
+
+    monkeypatch.setattr(b, "setup_fastf1_cache", lambda: None)
+    monkeypatch.setattr(b, "load_race_session", fake_load)
+    b.build_all_tracks(2023)
+    assert len(asked) == 22 and not {"China", "Emilia Romagna"} & set(asked)
+    asked.clear()
+    b.build_all_tracks(2024)
+    assert len(asked) == 24

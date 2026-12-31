@@ -1,13 +1,14 @@
-"""Train a baseline global pit-strategy model across all 2025 tracks.
+"""Train the global pit-strategy model on the 2023, 2024 and 2025 seasons.
 
 Predicts the binary target ``will_pit_next_3_laps`` using only leakage-safe
-features. Validation is **race-aware**: whole races are held out of training via
-``GroupShuffleSplit`` on ``race_name`` (never a plain random row split), because
-random splitting would leak within-race correlations and overstate performance.
+features. Validation is **race-aware**: whole circuits are held out of training, in
+every season, via ``GroupShuffleSplit`` on ``race_name`` (never a plain random row
+split), because random splitting would leak within-race correlations and overstate
+performance.
 
 CLI::
 
-    python src/models/train_global_model.py --year 2025 --target will_pit_next_3_laps
+    python src/models/train_global_model.py
 """
 from __future__ import annotations
 
@@ -66,6 +67,10 @@ logger = logging.getLogger("train_global_model")
 # Categorical features that are one-hot encoded.
 CATEGORICAL_FEATURES = ["compound"]
 
+SEASONS = (2023, 2024, 2025)
+# Chosen on the training races by compare_seasons.py, then checked once on fresh races.
+DEPLOYED_MODEL = "gradient_boosting"
+
 
 # --------------------------------------------------------------------------- #
 # Data prep
@@ -78,6 +83,12 @@ def load_model_ready(path: str | Path) -> pd.DataFrame:
     df = pd.read_csv(path)
     logger.info("Loaded model-ready dataset %s (%d rows)", path, len(df))
     return df
+
+
+def load_seasons() -> pd.DataFrame:
+    """Load every training season as one frame."""
+    return pd.concat([load_model_ready(PROCESSED_DIR / str(year) / "model_ready_all_tracks.csv")
+                      for year in SEASONS], ignore_index=True)
 
 
 def select_features(df: pd.DataFrame, extra_features=()):
@@ -139,20 +150,42 @@ def build_models() -> dict:
     }
 
 
-def calibrate_logistic(model: Pipeline, X, y, races) -> Pipeline:
-    """Rescale a fitted logistic pipeline so its scores read as chances.
+def fit_sigmoid(scores, y) -> LogisticRegression:
+    return LogisticRegression(C=1e6).fit(np.asarray(scores).reshape(-1, 1), y)
 
-    Balanced class weights inflate the scores. This fits a sigmoid to scores for
-    races the model had not seen (leaving one race out at a time), then folds its
-    slope and offset into the model's own weights, so the ranking does not change.
+
+def chances(sigmoid, scores) -> np.ndarray:
+    return sigmoid.predict_proba(np.asarray(scores).reshape(-1, 1))[:, 1]
+
+
+def left_out_scores(name: str, X, y, circuits) -> np.ndarray:
+    """Raw score for every lap from a model that never saw its circuit, in any season."""
+    return cross_val_predict(build_models()[name], X, y, groups=circuits, cv=LeaveOneGroupOut(),
+                             method="decision_function", n_jobs=4)
+
+
+def left_out_chances(raw, y, circuits) -> np.ndarray:
+    """Calibrate left-out scores with a sigmoid that never sees the circuit it is used on."""
+    raw, y, circuits = np.asarray(raw), np.asarray(y), np.asarray(circuits)
+    p = np.empty(len(raw))
+    for circuit in np.unique(circuits):
+        here = circuits == circuit
+        p[here] = chances(fit_sigmoid(raw[~here], y[~here]), raw[here])
+    return p
+
+
+def calibrate_boosting(model: GradientBoostingClassifier, X, y, circuits) -> GradientBoostingClassifier:
+    """Rescale a fitted booster so its scores read as chances.
+
+    Fits a sigmoid to scores for circuits the model had not seen, then folds its slope
+    and offset into the booster's own step size and starting score. The ranking does
+    not change, and the saved file stays a plain scikit-learn model.
     """
-    unseen = cross_val_predict(model, X, y, groups=races, cv=LeaveOneGroupOut(),
-                               method="decision_function")
-    sigmoid = LogisticRegression(C=1e6).fit(unseen.reshape(-1, 1), y)
-    slope, offset = sigmoid.coef_[0, 0], sigmoid.intercept_[0]
-    clf = model.named_steps["clf"]
-    clf.coef_ = clf.coef_ * slope
-    clf.intercept_ = clf.intercept_ * slope + offset
+    sigmoid = fit_sigmoid(left_out_scores(DEPLOYED_MODEL, X, y, circuits), y)
+    start = model.init_.class_prior_[1]
+    start = chances(sigmoid, [np.log(start / (1 - start))])[0]
+    model.init_.class_prior_ = np.array([1 - start, start])
+    model.learning_rate *= sigmoid.coef_[0, 0]
     return model
 
 
@@ -203,22 +236,6 @@ def _plot_confusion(metrics: dict, path: Path) -> None:
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
-def _plot_model_comparison(all_metrics: dict, path: Path) -> None:
-    apply_dark_theme()
-    names = [n.replace("_", " ").title() for n in all_metrics]
-    f1s = [all_metrics[n]["f1"] for n in all_metrics]
-    aucs = [all_metrics[n].get("roc_auc", float("nan")) for n in all_metrics]
-    x = np.arange(len(names))
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    ax.bar(x - 0.2, f1s, width=0.4, label="F1", color=pal.ACCENT)
-    ax.bar(x + 0.2, aucs, width=0.4, label="ROC AUC", color=pal.ACCENT_SOFT, alpha=0.85)
-    ax.set_xticks(x); ax.set_xticklabels(names, rotation=12, ha="right")
-    ax.set_ylim(0, 1); ax.set_ylabel("Score"); ax.set_title("Model comparison (held-out races)")
-    ax.grid(axis="x", visible=False)
-    ax.legend()
-    fig.tight_layout(); fig.savefig(path); plt.close(fig)
-
-
 def _race_level_metrics(model, X_test, y_test, race_test, threshold: float) -> pd.DataFrame:
     rows = []
     df = pd.DataFrame({"race_name": race_test.values, "y": y_test.values})
@@ -241,46 +258,28 @@ def _race_level_metrics(model, X_test, y_test, race_test, threshold: float) -> p
 # --------------------------------------------------------------------------- #
 # Orchestration
 # --------------------------------------------------------------------------- #
-def train_global_model(input_path: str | Path, target: str, output_dir: str | Path) -> dict:
-    """Train all baseline models with race-aware validation and save artifacts."""
-    df = load_model_ready(input_path)
-    if target != TARGET_COLUMN:
-        logger.warning("Requested target '%s' differs from module target '%s'.", target, TARGET_COLUMN)
-
+def train_global_model(df: pd.DataFrame) -> dict:
+    """Train and calibrate the deployed model on the training circuits, then save it."""
     X, y, feature_names = select_features(df)
-    groups = df.loc[df[TARGET_COLUMN].notna(), "race_name"].reset_index(drop=True)
-    train_idx, test_idx = race_aware_split(X, y, groups)
+    df = df[df[TARGET_COLUMN].notna()].reset_index(drop=True)
+    circuits = df["race_name"]
+    races = circuits + " " + df["year"].astype(str)
+    train_idx, test_idx = race_aware_split(X, y, circuits)
 
     X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
     y_train, y_test = y.iloc[train_idx], y.iloc[test_idx]
-    race_test = groups.iloc[test_idx]
+    race_test = races.iloc[test_idx]
     logger.info(
         "Race-aware split: %d train rows (%d races), %d test rows (%d races).",
-        len(train_idx), groups.iloc[train_idx].nunique(),
+        len(train_idx), races.iloc[train_idx].nunique(),
         len(test_idx), race_test.nunique(),
     )
 
-    models = build_models()
-    all_metrics = {}
-    fitted = {}
-    for name, model in models.items():
-        model.fit(X_train, y_train)
-        all_metrics[name] = evaluate(model, X_test, y_test)
-        fitted[name] = model
-        logger.info("%s: %s", name, {k: round(v, 4) for k, v in all_metrics[name].items()
-                                     if isinstance(v, float)})
-
-    best_name = max(all_metrics, key=lambda n: all_metrics[n]["f1"])
-    best_model = fitted[best_name]
-    logger.info("Best model by F1: %s", best_name)
-    if best_name != "logistic_regression":
-        raise NotImplementedError(f"No calibration step for {best_name}; see calibrate_logistic.")
-
-    # The three baselines are compared as fitted. Only the deployed model is calibrated.
-    calibrate_logistic(best_model, X_train, y_train, groups.iloc[train_idx])
+    model = build_models()[DEPLOYED_MODEL].fit(X_train, y_train)
+    calibrate_boosting(model, X_train, y_train, circuits.iloc[train_idx])
     # A calibrated score rarely passes 0.5, so an alert means "more likely than usual".
     alert_threshold = float(y_train.mean())
-    deployed = evaluate(best_model, X_test, y_test, alert_threshold)
+    deployed = evaluate(model, X_test, y_test, alert_threshold)
     logger.info("Deployed (calibrated, alert at %.3f): %s", alert_threshold,
                 {k: round(v, 4) for k, v in deployed.items()})
 
@@ -289,51 +288,44 @@ def train_global_model(input_path: str | Path, target: str, output_dir: str | Pa
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
-    joblib.dump(best_model, MODEL_DIR / "pit_strategy_model.pkl")
+    joblib.dump(model, MODEL_DIR / "pit_strategy_model.pkl")
     metadata = {
         "target": TARGET_COLUMN,
-        "best_model": best_name,
-        "calibration": "sigmoid, fitted on leave-one-race-out scores from the training races",
+        "best_model": DEPLOYED_MODEL,
+        "seasons": sorted(int(year) for year in df["year"].unique()),
+        "calibration": "sigmoid, fitted on leave-one-circuit-out scores from the training races",
         "alert_threshold": alert_threshold,
         "features": feature_names,
-        "validation": "GroupShuffleSplit(test_size=0.25) on race_name (race-aware)",
+        "validation": "whole circuits held out in every season (GroupShuffleSplit, test_size=0.25, on race_name)",
         "class_balance": y.value_counts(normalize=True).round(4).to_dict(),
         "n_rows": int(len(y)),
-        "n_train_races": int(groups.iloc[train_idx].nunique()),
+        "n_train_races": int(races.iloc[train_idx].nunique()),
         "n_test_races": int(race_test.nunique()),
-        "test_races": sorted(race_test.unique().tolist()),
+        "test_races": sorted(circuits.iloc[test_idx].unique().tolist()),
         "sklearn_version": sklearn.__version__,
         "trained_at": datetime.now(timezone.utc).isoformat(),
     }
     (MODEL_DIR / "model_metadata.json").write_text(json.dumps(metadata, indent=2))
 
-    metrics_df = pd.DataFrame(all_metrics).T.reset_index().rename(columns={"index": "model"})
-    metrics_df.to_csv(REPORTS_DIR / "global_model_metrics.csv", index=False)
-
-    race_df = _race_level_metrics(best_model, X_test, y_test, race_test, alert_threshold)
-    race_df.insert(0, "model", best_name)
-    pd.DataFrame([{"model": best_name, "alert_threshold": alert_threshold, **deployed}]).to_csv(
+    race_df = _race_level_metrics(model, X_test, y_test, race_test, alert_threshold)
+    race_df.insert(0, "model", DEPLOYED_MODEL)
+    pd.DataFrame([{"model": DEPLOYED_MODEL, "alert_threshold": alert_threshold, **deployed}]).to_csv(
         REPORTS_DIR / "deployed_model_metrics.csv", index=False)
     race_df.to_csv(REPORTS_DIR / "race_level_model_metrics.csv", index=False)
 
     _plot_confusion(deployed, FIGURES_DIR / "confusion_matrix_global.png")
-    _plot_model_comparison(all_metrics, FIGURES_DIR / "model_comparison.png")
 
     logger.info("Saved model + metadata to %s", MODEL_DIR)
     logger.info("Saved metrics and figures to %s / %s", REPORTS_DIR, FIGURES_DIR)
-    return {"best_model": best_name, "metrics": all_metrics, "metadata": metadata}
+    return {"best_model": DEPLOYED_MODEL, "metrics": deployed, "metadata": metadata}
 
 
 def main() -> None:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Train the global pit-strategy model.")
-    parser.add_argument("--year", type=int, default=2025)
-    parser.add_argument("--target", type=str, default=TARGET_COLUMN)
-    args = parser.parse_args()
-
-    input_path = PROCESSED_DIR / str(args.year) / "model_ready_all_tracks.csv"
-    result = train_global_model(input_path, args.target, MODEL_DIR)
-    print(f"Best model: {result['best_model']}")
+    parser.parse_args()
+    result = train_global_model(load_seasons())
+    print(f"Saved model: {result['best_model']}")
 
 
 if __name__ == "__main__":

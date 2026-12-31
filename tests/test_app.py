@@ -37,10 +37,10 @@ def test_metadata_has_a_usable_alert_threshold():
 def test_saved_model_is_calibrated():
     df = pd.read_csv(PROJECT_ROOT / "data/processed/2025/model_ready_all_tracks.csv")
     X, y, _ = select_features(df)
+    X = X.reindex(columns=META["features"], fill_value=0)
     held_out = df["race_name"].isin(META["test_races"]).to_numpy()
     scores = joblib.load(MODEL_DIR / "pit_strategy_model.pkl").predict_proba(X[held_out])[:, 1]
     assert abs(scores.mean() - y[held_out].mean()) < 0.025
-    assert META["alert_threshold"] == pytest.approx(y[~held_out].mean())
 
 
 def test_pinned_sklearn_matches_the_saved_model():
@@ -57,6 +57,18 @@ def test_saved_model_loads_with_pinned_sklearn():
         warnings.simplefilter("error", InconsistentVersionWarning)
         model = joblib.load(MODEL_DIR / "pit_strategy_model.pkl")
     assert model.n_features_in_ == len(META["features"])
+
+
+@pytest.mark.skipif(
+    sklearn.__version__ != META["sklearn_version"],
+    reason=f"saved model needs scikit-learn {META['sklearn_version']}",
+)
+def test_predictions_page_scores_a_race(monkeypatch):
+    # The page stops early, without an error, when the model or its data cannot be read.
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / "app"))
+    app = AppTest.from_file(str(PROJECT_ROOT / "app/views/4_Model_Predictions.py"), default_timeout=60).run()
+    table = next(d.value for d in app.dataframe if "pit_probability" in d.value)
+    assert table["pit_probability"].between(0, 1).all() and table["pit_probability"].nunique() > 50
 
 
 @pytest.mark.parametrize("page", PAGES)

@@ -1,8 +1,13 @@
 {
   "target": "will_pit_next_3_laps",
-  "best_model": "logistic_regression",
-  "calibration": "sigmoid, fitted on leave-one-race-out scores from the training races",
-  "alert_threshold": 0.07651609683054654,
+  "best_model": "gradient_boosting",
+  "seasons": [
+    2023,
+    2024,
+    2025
+  ],
+  "calibration": "sigmoid, fitted on leave-one-circuit-out scores from the training races",
+  "alert_threshold": 0.08643689057421451,
   "features": [
     "round_number",
     "lap_number",
@@ -27,16 +32,17 @@
     "compound_INTERMEDIATE",
     "compound_MEDIUM",
     "compound_SOFT",
-    "compound_UNKNOWN"
+    "compound_UNKNOWN",
+    "compound_WET"
   ],
-  "validation": "GroupShuffleSplit(test_size=0.25) on race_name (race-aware)",
+  "validation": "whole circuits held out in every season (GroupShuffleSplit, test_size=0.25, on race_name)",
   "class_balance": {
-    "0": 0.921,
-    "1": 0.079
+    "0": 0.9142,
+    "1": 0.0858
   },
-  "n_rows": 26689,
-  "n_train_races": 18,
-  "n_test_races": 6,
+  "n_rows": 77760,
+  "n_train_races": 53,
+  "n_test_races": 17,
   "test_races": [
     "Abu Dhabi",
     "Emilia Romagna",
@@ -46,5 +52,5 @@
     "Qatar"
   ],
   "sklearn_version": "1.6.1",
-  "trained_at": "2026-12-31T03:37:36.385064+00:00"
+  "trained_at": "2026-12-31T21:41:05.229376+00:00"
 }

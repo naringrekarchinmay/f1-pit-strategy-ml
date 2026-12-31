@@ -7,7 +7,7 @@ installed and compatible) a SHAP summary, then writes figures to
 
 CLI::
 
-    python src/models/explain_model.py --year 2025
+    python src/models/explain_model.py
 """
 from __future__ import annotations
 
@@ -30,11 +30,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.models.train_global_model import load_model_ready, select_features  # noqa: E402
+from src.models.train_global_model import load_seasons, select_features  # noqa: E402
 from src import plotting as pal  # noqa: E402
 from src.plotting import apply_dark_theme, style_fig  # noqa: E402
 
-PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 MODEL_DIR = PROJECT_ROOT / "models" / "global"
 FIGURES_DIR = PROJECT_ROOT / "outputs" / "figures" / "explainability"
 REPORTS_DIR = PROJECT_ROOT / "outputs" / "reports"
@@ -46,13 +45,13 @@ logging.basicConfig(
 logger = logging.getLogger("explain_model")
 
 
-def load_artifacts(model_path: str | Path, data_path: str | Path):
-    """Load the trained model and the model-ready dataset."""
+def load_artifacts(model_path: str | Path):
+    """Load the trained model and the laps of every training season."""
     model_path = Path(model_path)
     if not model_path.is_file():
         raise FileNotFoundError(f"Model not found: {model_path}. Train it first.")
     model = joblib.load(model_path)
-    df = load_model_ready(data_path)
+    df = load_seasons()
     return model, df
 
 
@@ -175,12 +174,11 @@ def _barh(data: pd.DataFrame, title: str, path: Path, top: int = 15) -> None:
 
 def run_explainability(
     model_path: str | Path,
-    data_path: str | Path,
     fig_dir: str | Path = FIGURES_DIR,
     report_path: str | Path = REPORTS_DIR / "model_explainability_summary.md",
 ) -> None:
     """Run all explainability steps and write figures + report."""
-    model, df = load_artifacts(model_path, data_path)
+    model, df = load_artifacts(model_path)
     X, y, feature_names = select_features(df)
 
     fig_dir = Path(fig_dir)
@@ -239,13 +237,13 @@ def _write_report(report_path, fi, pi, shap_ok, race_metrics) -> None:
         rm = race_metrics.sort_values("f1")
         hardest = rm.head(3)["race_name"].tolist()
         easiest = rm.tail(3)["race_name"].tolist()
-        monaco_row = race_metrics[race_metrics["race_name"] == "Monaco"]
+        monaco = race_metrics[race_metrics["race_name"].str.startswith("Monaco ")].sort_values("race_name")
         lines.append(f"- **Hardest test races (lowest F1):** {', '.join(hardest)}.")
         lines.append(f"- **Best-predicted test races (highest F1):** {', '.join(easiest)}.")
-        if not monaco_row.empty:
-            lines.append(f"- **Does Monaco behave differently?** Monaco F1 = "
-                         f"{monaco_row['f1'].iloc[0]:.3f} on held-out evaluation "
-                         f"(present in the test split).")
+        if not monaco.empty:
+            scores = ", ".join(f"{f1:.3f} ({race[-4:]})" for race, f1 in zip(monaco["race_name"], monaco["f1"]))
+            lines.append(f"- **Does Monaco behave differently?** Monaco was held out of training "
+                         f"in every season. Its F1 = {scores}.")
         else:
             lines.append("- **Does Monaco behave differently?** Monaco was in the training "
                          "split this run, so no held-out Monaco metric is available.")
@@ -269,10 +267,8 @@ def _write_report(report_path, fi, pi, shap_ok, race_metrics) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Explain the global pit-strategy model.")
-    parser.add_argument("--year", type=int, default=2025)
-    args = parser.parse_args()
-    data_path = PROCESSED_DIR / str(args.year) / "model_ready_all_tracks.csv"
-    run_explainability(MODEL_DIR / "pit_strategy_model.pkl", data_path)
+    parser.parse_args()
+    run_explainability(MODEL_DIR / "pit_strategy_model.pkl")
     print(REPORTS_DIR / "model_explainability_summary.md")
 
 

@@ -14,7 +14,10 @@ from src.models import train_global_model as training
 from src.models.compare_calibration import choose
 from src.models.train_global_model import (
     build_models,
-    calibrate_logistic,
+    calibrate_boosting,
+    chances,
+    fit_sigmoid,
+    left_out_scores,
     race_aware_split,
     select_features,
 )
@@ -79,15 +82,17 @@ def test_models_fit_and_predict_on_small_sample():
         assert set(np.unique(preds)) <= {0, 1}
 
 
-def test_calibration_keeps_the_order_and_matches_the_positive_rate():
+def test_calibration_folds_the_sigmoid_in_and_matches_the_positive_rate():
     rng = np.random.default_rng(0)
     X = pd.DataFrame(rng.normal(size=(600, 3)), columns=list("abc"))
     y = pd.Series((rng.random(600) < 1 / (1 + np.exp(3 - X["a"]))).astype(int))
     races = np.repeat(list("ABCDEF"), 100)
-    model = build_models()["logistic_regression"].fit(X, y)
-    before = model.decision_function(X)
-    calibrate_logistic(model, X, y, races)
-    assert np.array_equal(np.argsort(before), np.argsort(model.decision_function(X)))
+    model = build_models()["gradient_boosting"].fit(X, y)
+    sigmoid = fit_sigmoid(left_out_scores("gradient_boosting", X, y, races), y)
+    expected = chances(sigmoid, model.decision_function(X))
+    calibrate_boosting(model, X, y, races)
+    # The sigmoid is folded into the booster, and must act as if applied on top of it.
+    np.testing.assert_allclose(model.predict_proba(X)[:, 1], expected)
     assert abs(model.predict_proba(X)[:, 1].mean() - y.mean()) < 0.02
 
 
@@ -101,17 +106,17 @@ def test_training_calibrates_on_training_races_only(tmp_path, monkeypatch):
     df = _toy_model_ready(n_races=8)
     for r in range(8):  # a different pit rate per race, so train and test rates differ
         df.loc[r * 40:r * 40 + r, "will_pit_next_3_laps"] = 1
-    df.to_csv(tmp_path / "toy.csv", index=False)
+    # A second season of the same circuits: they must stay on the same side of the split.
+    df = pd.concat([df, df.assign(year=2024)], ignore_index=True)
     for name in ("MODEL_DIR", "REPORTS_DIR", "FIGURES_DIR"):
         monkeypatch.setattr(training, name, tmp_path)
-    logistic = build_models()["logistic_regression"]
-    monkeypatch.setattr(training, "build_models", lambda: {"logistic_regression": logistic})
     seen = []
-    monkeypatch.setattr(training, "calibrate_logistic",
-                        lambda model, X, y, races: seen.extend(races) or calibrate_logistic(model, X, y, races))
+    monkeypatch.setattr(training, "calibrate_boosting",
+                        lambda model, X, y, circuits: seen.extend(circuits) or calibrate_boosting(model, X, y, circuits))
 
-    meta = training.train_global_model(tmp_path / "toy.csv", "will_pit_next_3_laps", tmp_path)["metadata"]
+    meta = training.train_global_model(df)["metadata"]
 
     train = df[~df["race_name"].isin(meta["test_races"])]
     assert set(seen) == set(train["race_name"])
+    assert meta["n_train_races"] == 2 * train["race_name"].nunique()
     assert meta["alert_threshold"] == pytest.approx(train["will_pit_next_3_laps"].mean())

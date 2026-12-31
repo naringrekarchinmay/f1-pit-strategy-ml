@@ -25,7 +25,7 @@ if model is None or data.empty:
         "Trained model or model-ready dataset not found.\n\n"
         "Run:\n"
         "`python src/features/build_features.py --year 2025 --target-window 3`\n\n"
-        "`python src/models/train_global_model.py --year 2025 --target will_pit_next_3_laps`"
+        "`python src/models/train_global_model.py`"
     )
     st.stop()
 
@@ -45,7 +45,9 @@ race_df = data[data["race_name"] == race].copy()
 try:
     from src.models.train_global_model import select_features
 
-    X_all, y_all, names = select_features(data)
+    X_all, _, _ = select_features(data)
+    # The model also knows tyres that were not used this season, such as full wets.
+    X_all = X_all.reindex(columns=features, fill_value=0)
     mask = (data["race_name"] == race).reset_index(drop=True)
     X_race = X_all[mask.values]
     proba = model.predict_proba(X_race)[:, 1]
@@ -62,7 +64,7 @@ replay(race, race_df, alert)
 
 with deck():
     if race in meta.get("test_races", []):
-        st.write(f"**{race} was held out of training**, so these pit chances are a fair test.")
+        st.write(f"**{race} was held out of training in every season**, so these pit chances are a fair test.")
     else:
         st.write(f"**{race} was used to train the model**, so this is not an out-of-sample test.")
     st.caption(f"Model: {meta.get('best_model', 'n/a')} · target `will_pit_next_3_laps` · "
@@ -141,11 +143,10 @@ with deck():
         fig.update_traces(line_color=YELLOW)
         chart(fig)
         st.caption(
-            "Lower Brier scores are better. The dashed line is perfect calibration. On these six "
-            "races, pit chances under 20% ran low. Values above 30% (under 2% of laps) "
-            "ran far too high: they averaged 42%, and a stop followed 12% of the time. Late in a race it "
-            "also runs high: over the last 5 laps the average chance was 6.4%, and a stop followed 1.0% "
-            "of the time."
+            "Lower Brier scores are better. The dashed line is perfect calibration. These are the 17 held-out "
+            "races from 2023 to 2025. High chances run too high: values above 30% (6% of laps) averaged 37%, "
+            "and a stop followed 27% of the time. Over the last 5 laps the average chance was 2.4%, and a "
+            "stop followed 0.9% of the time."
         )
 
     st.caption("Predictions are exploratory/educational, not professional strategy advice.")

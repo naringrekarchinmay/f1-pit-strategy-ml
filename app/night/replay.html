@@ -14,7 +14,7 @@ select,button{font:600 16px var(--body);color:var(--ink);background:#14224a;bord
 @media(max-width:760px){.split{grid-template-columns:minmax(0,1fr);gap:14px}#say{min-height:0}.big b{font-size:56px}.stage{height:250px}label{flex:1 1 100%}select{width:100%}#lap{order:5;flex-basis:100%}}
 </style></head><body><div class="stage"><h2 id="who"></h2><div id="pos"></div></div>
 <div class="deck"><div class="bar"><button id="play" type="button"></button><span id="lapout"></span><input id="lap" type="range" min="1" value="1" aria-label="Lap"><label>Driver <select id="driver"></select></label></div>
-<div class="split"><div><div class="big"><b id="score"></b><span>chance of a stop within 3 laps</span></div><p id="say"></p><p id="key" class="note"></p><p class="note">Above the dashed line, a stop is more likely than on a typical lap. Values over 30%, and chances in the last few laps, have run too high in tests.</p></div><div id="chart" class="chart"></div></div></div>
+<div class="split"><div><div class="big"><b id="score"></b><span>chance of a stop within 3 laps</span></div><p id="say"></p><p id="key" class="note"></p><p class="note">Above the dashed line, a stop is more likely than on a typical lap. Values over 30% have run too high in tests.</p></div><div id="chart" class="chart"></div></div></div>
 <script>const RACE=/*RACE*/;</script><script>{
 const F1={TYRES:{S:'#ff2b47',M:'#ffc906',H:'#f4f6fa',I:'#35c46a',W:'#3f8cff',U:'#9aa6b8'}},NAME={S:'soft',M:'medium',H:'hard',I:'intermediate',W:'wet',U:'unknown'},$=s=>document.querySelector(s);
   function scoreChart(host, race, d, seek) {
