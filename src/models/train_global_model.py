@@ -50,6 +50,7 @@ from src.features.build_features import (  # noqa: E402
     LEAKAGE_COLUMNS,
     TARGET_COLUMN,
 )
+from src.features.race_gaps import RACE_GAP_COLUMNS  # noqa: E402
 from src import plotting as pal  # noqa: E402
 from src.plotting import apply_dark_theme  # noqa: E402
 
@@ -70,6 +71,8 @@ CATEGORICAL_FEATURES = ["compound"]
 SEASONS = (2023, 2024, 2025)
 # Chosen on the training races by compare_seasons.py, then checked once on fresh races.
 DEPLOYED_MODEL = "gradient_boosting"
+# Chosen on the training races by compare_alert_rules.py: fewer false alerts than the pit rate gives.
+ALERT_THRESHOLD = 0.125
 
 
 # --------------------------------------------------------------------------- #
@@ -123,6 +126,8 @@ def select_features(df: pd.DataFrame, extra_features=()):
             dummies = pd.get_dummies(df[cat].astype("string").fillna("UNKNOWN"), prefix=cat)
             X = pd.concat([X.reset_index(drop=True), dummies.reset_index(drop=True)], axis=1)
 
+    # Trees break ties by column order: keep the order that was tested, race gaps last.
+    X = X[sorted(X.columns, key=RACE_GAP_COLUMNS.__contains__)]
     feature_names = list(X.columns)
     return X.reset_index(drop=True), y.reset_index(drop=True), feature_names
 
@@ -277,10 +282,9 @@ def train_global_model(df: pd.DataFrame) -> dict:
 
     model = build_models()[DEPLOYED_MODEL].fit(X_train, y_train)
     calibrate_boosting(model, X_train, y_train, circuits.iloc[train_idx])
-    # A calibrated score rarely passes 0.5, so an alert means "more likely than usual".
-    alert_threshold = float(y_train.mean())
-    deployed = evaluate(model, X_test, y_test, alert_threshold)
-    logger.info("Deployed (calibrated, alert at %.3f): %s", alert_threshold,
+    # A calibrated score rarely passes 0.5, so an alert means "clearly more likely than usual".
+    deployed = evaluate(model, X_test, y_test, ALERT_THRESHOLD)
+    logger.info("Deployed (calibrated, alert at %.3f): %s", ALERT_THRESHOLD,
                 {k: round(v, 4) for k, v in deployed.items()})
 
     # Persist artifacts.
@@ -294,7 +298,8 @@ def train_global_model(df: pd.DataFrame) -> dict:
         "best_model": DEPLOYED_MODEL,
         "seasons": sorted(int(year) for year in df["year"].unique()),
         "calibration": "sigmoid, fitted on leave-one-circuit-out scores from the training races",
-        "alert_threshold": alert_threshold,
+        "training_pit_rate": float(y_train.mean()),
+        "alert_threshold": ALERT_THRESHOLD,
         "features": feature_names,
         "validation": "whole circuits held out in every season (GroupShuffleSplit, test_size=0.25, on race_name)",
         "class_balance": y.value_counts(normalize=True).round(4).to_dict(),
@@ -307,9 +312,9 @@ def train_global_model(df: pd.DataFrame) -> dict:
     }
     (MODEL_DIR / "model_metadata.json").write_text(json.dumps(metadata, indent=2))
 
-    race_df = _race_level_metrics(model, X_test, y_test, race_test, alert_threshold)
+    race_df = _race_level_metrics(model, X_test, y_test, race_test, ALERT_THRESHOLD)
     race_df.insert(0, "model", DEPLOYED_MODEL)
-    pd.DataFrame([{"model": DEPLOYED_MODEL, "alert_threshold": alert_threshold, **deployed}]).to_csv(
+    pd.DataFrame([{"model": DEPLOYED_MODEL, "alert_threshold": ALERT_THRESHOLD, **deployed}]).to_csv(
         REPORTS_DIR / "deployed_model_metrics.csv", index=False)
     race_df.to_csv(REPORTS_DIR / "race_level_model_metrics.csv", index=False)
 

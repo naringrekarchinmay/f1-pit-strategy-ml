@@ -29,6 +29,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.features.race_gaps import RACE_GAP_COLUMNS  # noqa: E402
 from src.models.train_global_model import (  # noqa: E402
     PROCESSED_DIR,
     REPORTS_DIR,
@@ -86,7 +87,7 @@ def main() -> None:
     args = parser.parse_args()
 
     df = load_model_ready(PROCESSED_DIR / str(args.year) / "model_ready_all_tracks.csv")
-    X, y, _ = select_features(df)
+    X, y, _ = select_features(df.drop(columns=RACE_GAP_COLUMNS))  # added after this comparison
     train, _ = race_aware_split(X, y, df["race_name"])
     X, y, races = X.iloc[train], y.iloc[train], df["race_name"].iloc[train]
 

@@ -1,6 +1,6 @@
 # Project Workflow
 
-End-to-end flow from raw data to the dashboard. 2025 comes from FastF1. 2023 and 2024 come from OpenF1:
+End-to-end flow from raw data to the dashboard. 2025 comes from FastF1. 2023, 2024 and 2026 come from OpenF1:
 `src/data/load_openf1_data.py` writes the same per-race and combined files, and joins the flow at `build_features.py`.
 
 ```text
@@ -23,6 +23,9 @@ src/models/train_global_model.py ──► models/global/pit_strategy_model.pkl 
    │                                   outputs/figures/confusion_matrix_global.png
    ├──► src/models/evaluate_thresholds.py ──► outputs/reports/{threshold,calibration}_*.csv
    ├──► src/models/compare_seasons.py ──► outputs/reports/season_*.csv
+   ├──► src/models/check_new_season.py ──► outputs/reports/new_season_check_*.csv
+   ├──► src/models/compare_race_gaps.py ──► outputs/reports/race_gap_*.csv
+   ├──► src/models/compare_alert_rules.py ──► outputs/reports/alert_rules_*.csv
    ├──► src/analysis/track_comparison.py ──► outputs/figures/track_comparison/*
    │                                          outputs/reports/track_comparison_summary.md
    └──► src/models/explain_model.py ──► outputs/figures/explainability/*
@@ -42,7 +45,7 @@ pip install -r requirements-pipeline.txt
 # 1. Build per-race + combined laps (Phase 3–4)
 python src/data/load_fastf1_data.py --year 2025 --race Monaco --session R
 python src/data/build_all_tracks_dataset.py --year 2025 --session R
-python src/data/load_openf1_data.py --year 2023   # and again with --year 2024
+python src/data/load_openf1_data.py --year 2023   # and again with --year 2024 and 2026
 
 # 2. Feature engineering (Phase 5)
 python src/features/build_features.py --year 2025 --target-window 3   # and for 2023 and 2024
@@ -56,6 +59,9 @@ python src/models/explain_model.py
 python src/models/compare_weather.py --year 2025
 python src/models/evaluate_thresholds.py
 python src/models/compare_seasons.py
+python src/models/check_new_season.py --year 2026
+python src/models/compare_race_gaps.py
+python src/models/compare_alert_rules.py
 
 # 5. Dashboard (Phase 9)
 streamlit run app/streamlit_app.py

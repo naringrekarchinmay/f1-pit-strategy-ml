@@ -32,6 +32,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.load_fastf1_data import normalize_race_name  # noqa: E402
+from src.features.race_gaps import RACE_GAP_COLUMNS, add_race_gap_features  # noqa: E402
+
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 REPORTS_DIR = PROJECT_ROOT / "outputs" / "reports"
 
@@ -82,6 +84,8 @@ FEATURE_COLUMNS = [
     "is_safety_car",
     "is_vsc",
     "safety_car_or_vsc_flag",
+    # gaps between cars and rivals' stops
+    *RACE_GAP_COLUMNS,
     # categorical (encoded downstream)
     "compound",
 ]
@@ -343,6 +347,7 @@ def build_model_ready_dataset(
     df = add_pit_history_features(df)
     df = add_track_status_features(df)
     df = add_position_features(df)
+    df = add_race_gap_features(df)
     df = create_pit_window_target(df, window_laps=target_window)
 
     weather = load_weather(Path(input_path).parent, df["race_name"].unique())

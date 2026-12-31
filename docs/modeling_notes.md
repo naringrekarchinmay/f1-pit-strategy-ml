@@ -57,6 +57,10 @@ the stop rule above, it also depends on the next lap.
   `laps_since_pit`, `current_stint_lap`
 - **Pit history (past only):** `is_pit_lap`, `pit_stop_count_so_far`,
   `has_pitted`, `laps_since_last_pit`
+- **Race gaps:** `gap_ahead` (seconds, at the end of this lap) and `gap_behind` (at the end of the lap before), both
+  capped at 60
+- **Rivals' stops:** `field_pitted_share`, `stops_vs_field`, `recent_stops_share`, `neighbour_stopped`, counting only
+  stops finished when this driver ends the lap (`src/features/race_gaps.py`)
 - **Track condition:** `is_green_flag`, `is_safety_car`, `is_vsc`,
   `safety_car_or_vsc_flag`
 
@@ -77,41 +81,43 @@ The model learns from 2023, 2024 and 2025. Validation is **race-aware** via `Gro
 `race_name`, so six circuits are held out in every season: 53 training races and 17 held-out races. Plain random row
 splitting is deliberately avoided.
 
-## Deployed model: gradient boosting on three seasons
+## Deployed model: gradient boosting on three seasons, with race gaps
 
-`src/models/compare_seasons.py` compared logistic regression and gradient boosting on the training races, each race
-scored by a model that never saw its circuit. Gradient boosting won (mean log loss per race 0.2545 against 0.2675). It
-was then scored once on the 11 fresh races and passed all four marks set in advance. The rules, data checks and results
-are in [the plan](superpowers/plans/2026-12-31-more-seasons.md).
+| Model on the 23 races of 2026 | Brier | Log loss | ROC-AUC | Alert on this share of laps | Alerts followed by a stop |
+|---|---|---|---|---|---|
+| **Deployed:** 3 seasons, race gaps, alert at 12.5% | **0.0755** | **0.2662** | **0.772** | **24%** | **22.3%** |
+| Before: 3 seasons, no race gaps, alert at 8.6% | 0.0775 | 0.2730 | 0.755 | 35% | 18.7% |
+| Older: logistic regression, 2025 only, alert at 7.7% | 0.0802 | 0.2885 | 0.699 | 39% | 15.1% |
+| Always guessing the average rate | 0.0835 | 0.3072 | 0.500 | n/a | n/a |
 
-| Races | Model | Average score | Observed rate | Brier | ROC-AUC | F1 | Precision | Recall |
-|---|---|---|---|---|---|---|---|---|
-| 11 fresh races, 2023 and 2024 | **Gradient boosting, 3 seasons (deployed)** | 9.7% | 8.2% | **0.0723** | **0.747** | **0.251** | 0.154 | 0.685 |
-| | Logistic regression, 2025 only (before) | 8.5% | 8.2% | 0.0829 | 0.644 | 0.204 | 0.126 | 0.542 |
-| | Constant training rate | 8.6% | 8.2% | 0.0754 | 0.500 | n/a | n/a | n/a |
-| 6 races, 2025 (looked at before) | **Gradient boosting, 3 seasons (deployed)** | 9.0% | 8.7% | **0.0752** | **0.762** | 0.277 | 0.172 | 0.705 |
-| | Logistic regression, 2025 only (before) | 6.9% | 8.7% | 0.0774 | 0.748 | **0.290** | 0.185 | 0.667 |
+1. **Seasons and model type.** `compare_seasons.py` compared logistic regression and gradient boosting on the training
+   races, each scored by a model that never saw its circuit (mean log loss per race 0.2675 and 0.2545). Gradient boosting
+   then passed one check on 11 fresh races from 2023 and 2024.
+2. **New season.** `check_new_season.py` scored that model once, unchanged, on 2026.
+3. **Race gaps and rivals' stops.** `compare_race_gaps.py`: log loss on the training races fell from 0.2545 to 0.2445 and
+   40 of 53 races improved. On 2026, 15 of 23 races improved and all four marks passed.
+4. **Alert line.** `compare_alert_rules.py`: see below.
 
-Sources: `outputs/reports/season_final_check.csv` for the scores; the pooled alert numbers for all 17 races are in
-`outputs/reports/deployed_model_metrics.csv`, and per race in `race_level_model_metrics.csv`.
+The rules and results of each step are in `docs/superpowers/plans/`.
 
-- **Monaco is the weak spot.** The deployed model beats always guessing the training pit rate in 13 of the 17 held-out
-  races. It loses all three Monaco races and Italy 2025.
-- **The gain over the constant rate is not settled.** Resampling the 11 fresh races puts the Brier difference between
-  -0.0092 and +0.0038.
-- **Monaco 2024 flatters the gain over the old model.** Without that race the Brier gain is 0.0039, not 0.0106.
-- **Alerts are no better on 2025.** On the six 2025 races F1 is 0.277, against 0.290 before. Over all 17 held-out races
-  the alert flags 36% of laps, and a stop follows 16% of those.
-- **High scores run too high.** Scores above 30% (6% of held-out laps) average 37%, and a stop followed 27% of the time.
-  Over the last five laps the average is 2.4% and the observed rate is 0.9%.
+- **It beats always guessing the average rate in 20 of the 23 races of 2026.** The gain holds up when the races are
+  resampled (Brier difference -0.0082, 95% range -0.0118 to -0.0042). It loses in Canada, Italy and Monaco.
+- **Monaco is the weak spot.** The model loses to the average rate there in all four seasons.
+- **Most alerts are still false alarms.** On 2026 they fire on 24% of laps, and a stop follows 22% of those. They warn of
+  64% of the stops, against 75% with the older, looser alert line.
+- **High scores run too high.** On the 17 held-out races from 2023 to 2025, scores above 30% (5% of laps) average 40%, and
+  a stop followed 34% of the time. Over the last five laps the average is 2.4% and the observed rate is 0.9%.
+- **2026 has been used three times:** once to test the model before this one, once for race gaps and once for the alert
+  line. The marks were set each time before scoring, but another change needs races not used so far.
 
 **Calibration.** Sigmoid (Platt) scaling, fitted on leave-one-circuit-out scores from the training races. Its slope and
 offset are folded into the booster's step size and starting score (`calibrate_boosting`), so the saved file is a plain
 scikit-learn model with the same ranking.
 
-**Alert rule.** A lap is flagged when its score is at or above the training pit rate, 8.6%. The rule was fixed in
-advance and not tuned. `src/models/evaluate_thresholds.py` also picks the threshold with the best F1 on the training
-races (0.14); the app shows both on the held-out races but alerts at 8.6%.
+**Alert rule.** A lap is flagged when its score is at or above 12.5%. That is the strictest line that still warned of two
+thirds of the stops on the training races. A stop counts as warned if any of the three laps before it was flagged. Asking
+for two laps in a row above the line was no better. `evaluate_thresholds.py` also reports the line with the best F1 on the
+training races (16%), for comparison only.
 
 ## Earlier baselines (2025 only)
 
@@ -128,8 +134,8 @@ High tree-model accuracy is mostly the majority class.
 
 ## What drives predictions
 
-Permutation importance (computed on a sample of all laps, including training races) ranks `lap_percentage` highest by a
-wide margin, then `is_pit_lap`, `compound_HARD`, `round_number` and `has_pitted`. Track-status flags are secondary for
+Permutation importance (computed on a sample of all laps, including training races) ranks `lap_percentage` highest,
+then `stops_vs_field`, `compound_HARD`, `is_pit_lap` and `field_pitted_share`. Track-status flags are secondary for
 this target. `round_number` is the calendar position, which moves between seasons, so part of what it carries may be
 specific to these calendars. That was not tested.
 
