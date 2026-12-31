@@ -3,11 +3,30 @@
 ## Target
 
 `will_pit_next_3_laps` — for each driver-lap, **1** if that driver makes a pit
-stop within the next 3 laps, else **0**. Pit events are detected from FastF1
-`pit_in_time`. The current lap is excluded from the look-ahead, so the target is
-never trivially self-predicting.
+stop within the next 3 laps, else **0**. Stops come from FastF1 `pit_in_time`,
+filtered by the stop rule below. The current lap is excluded from the look-ahead,
+so the target is never trivially self-predicting.
 
-Class balance (2025, all tracks): ~**8.5% positive** (2,271 of 26,689 laps).
+Class balance (2025, all tracks): ~**7.9% positive** (2,109 of 26,689 laps).
+
+### What counts as a stop
+
+A pit lane visit is a stop unless one of these holds
+(`drop_false_stops` in `src/data/build_all_tracks_dataset.py`, applied when the
+combined dataset is built):
+
+- It is the driver's last recorded lap of the race.
+- The safety car (track status 4) was out on this lap or the next, and the car
+  came out on the same compound, one lap older. The field was following the
+  safety car through the pit lane.
+
+The rule reads the next lap's tyres and track status, so it uses a little
+hindsight. A pit-out with no earlier counted stop is cleared too. `pit_stop_count`
+and `stint` are then recounted from the stops that remain.
+
+Effect on the combined file: pit-in records fall from 841 to 728. Canada goes
+from 83 to 33 and Australia from 82 to 39. The per-race `race_laps.csv` files keep
+the raw records.
 
 ## Leakage avoidance
 
@@ -27,7 +46,8 @@ were not committed). Fixed by resolving races to exact calendar rounds.
 
 Two smaller caveats remain. `total_laps` and `lap_percentage` come from the laps
 actually run, which is only known after a race that is shortened. `is_pit_lap`
-describes the current lap, so a prediction is made once that lap has ended.
+describes the current lap, so a prediction is made once that lap has ended. Under
+the stop rule above, it also depends on the next lap.
 
 ## Features (leakage-safe)
 
@@ -62,22 +82,28 @@ deliberately avoided.
 
 | Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
-| Logistic Regression | 0.72 | 0.16 | 0.50 | **0.24** | 0.70 |
-| Random Forest | 0.90 | 0.25 | 0.07 | 0.11 | 0.69 |
-| Gradient Boosting | 0.89 | 0.22 | 0.07 | 0.11 | 0.72 |
+| Logistic Regression, uncalibrated, alert at 0.5 | 0.76 | 0.20 | 0.63 | 0.31 | 0.75 |
+| Random Forest, alert at 0.5 | 0.90 | 0.21 | 0.06 | 0.09 | 0.71 |
+| Gradient Boosting, alert at 0.5 | 0.90 | 0.19 | 0.05 | 0.08 | 0.76 |
+| **Logistic Regression, deployed** (calibrated, alert at training pit rate 7.7%) | 0.72 | 0.19 | 0.67 | **0.29** | 0.75 |
 
-Best model by F1: **logistic regression** (saved to
+The first three rows are from `outputs/reports/global_model_metrics.csv`. The last
+row is from `outputs/reports/deployed_model_metrics.csv`. Calibration is a
+monotone rescaling, so ROC-AUC is the same for both logistic rows.
+
+Best model by F1 before calibration: **logistic regression** (saved to
 `models/global/pit_strategy_model.pkl`). High tree-model accuracy is mostly the
 majority class; F1/recall show the real difficulty.
 
 ## What drives predictions
 
 Permutation importance (computed on a sample of all laps, including training
-races) ranks **race progress** features highest:
-`lap_percentage`, `lap_number`, `stint`, `pit_stop_count_so_far`, `total_laps`.
-Safety-car/VSC flags contribute weakly. In other words, *when* in the race a lap
-occurs and how far into a stint a driver is matter most; track-status flags are
-secondary for this target.
+races) ranks **race progress** features highest: `lap_percentage`, then
+`lap_number`. Three pit-history features score the same and come next:
+`laps_since_last_pit`, `laps_since_pit` and `current_stint_lap`. Then `total_laps`
+and `is_pit_lap`. Safety-car/VSC flags contribute weakly. In other words, *when*
+in the race a lap occurs and how long a driver has been on the current stint
+matter most; track-status flags are secondary for this target.
 
 ## Weather experiment
 
@@ -89,38 +115,80 @@ zero. Neither was.
 
 | Logistic regression, mean over 24 races | Without | With | Difference | Interval (2 std. errors) |
 |---|---|---|---|---|
-| F1 | 0.259 | 0.254 | -0.005 | -0.015 to 0.005 |
-| ROC-AUC | 0.771 | 0.770 | -0.001 | -0.004 to 0.002 |
+| F1 | 0.283 | 0.273 | -0.010 | -0.024 to 0.004 |
+| ROC-AUC | 0.801 | 0.801 | 0.000 | -0.005 to 0.005 |
 
 These are means of per-race scores, so they are not directly comparable with the
 pooled scores in the results table above. The folds share training data, so the
-intervals are probably too narrow. Random forest ROC-AUC improved (+0.030, 0.009
-to 0.051, better in 20 of 24 races) while its F1 fell (-0.081, -0.131 to -0.032).
+intervals are probably too narrow. Random forest ROC-AUC improved (+0.017, 0.001
+to 0.033, better in 17 of 24 races) while its F1 fell (-0.080, -0.137 to -0.022).
 Full numbers are in `outputs/reports/weather_grouped_cv_summary.csv`,
 `weather_grouped_cv_per_race.csv` and `weather_single_split_metrics.csv`.
 
 One possible reason for the weak result is that weather changes little within a
 race, so it can act as a label for the race. That was not tested.
 
-## Threshold and calibration (saved model)
+## Calibration and the alert rule (saved model)
 
-`src/models/evaluate_thresholds.py` picks a threshold from leave-one-race-out
-predictions within the 18 training races, then scores the saved model on the 6
-held-out races.
+The saved model uses `class_weight="balanced"`. That weighting makes the rare pit
+class look as common as the rest, so the raw scores run far too high. On the
+corrected stops, the uncalibrated model averages 36.1% on the six held-out races
+when a stop follows 8.7% of laps. Its Brier score is 0.188, against 0.079 for
+always predicting the training pit rate.
 
-| Pooled held-out races | Threshold | Precision | Recall | F1 |
-|---|---|---|---|---|
-| Default | 0.50 | 0.160 | 0.500 | 0.242 |
-| Chosen on training races | 0.67 | 0.167 | 0.253 | 0.201 |
+**Fix.** Sigmoid (Platt) scaling, fitted on leave-one-race-out scores from the 18
+training races only. No held-out race takes part in the fit. The calibration is
+recorded in `models/global/model_metadata.json`.
 
-The chosen threshold looked better on the training races (F1 0.287 against 0.257)
-and did not carry over. Per-race results are in
-`outputs/reports/threshold_test_by_race.csv`. At 0.5, race F1 ranges from 0.104
-(Qatar) to 0.463 (Great Britain).
+The candidates and the choice rule are in `src/models/compare_calibration.py`
+(output: `outputs/reports/calibration_comparison.csv`). Each candidate is scored
+on the training races, one race left out at a time. The lowest pooled Brier score
+wins, unless a simpler candidate is within 0.0005 of it. On the corrected stops the
+rule picked isotonic (Brier 0.0671 against 0.0690 for sigmoid). Sigmoid was kept
+anyway, for reasons that use training races only:
 
-Calibration on held-out races (`outputs/reports/calibration_summary.csv` and
-`calibration_curve.csv`): Brier score 0.190, against 0.081 for a constant
-prediction at the training pit rate. The model overstates pit probability, which
-is expected with `class_weight="balanced"`. In the highest bin the mean prediction
-is 0.956 and the observed rate is 0.102, so very high scores are not more
-reliable. No recalibration was applied.
+- Isotonic had the lower Brier score in 11 of 18 training races, close to a coin
+  toss. Log loss was level (0.2537 and 0.2535).
+- It ranked laps worse (ROC-AUC 0.714 against 0.734) because it gives many laps the
+  same score.
+- Its highest score is 1.0, which would tell people a stop is certain.
+
+Isotonic was not scored on the held-out races, so its held-out result is unknown.
+
+**Alert rule.** A lap is flagged when its score is at or above the training pit
+rate, 7.7%. A calibrated score rarely passes 0.5, so the alert means "more likely
+than usual", not "a stop is likely". The rule was fixed in advance and not tuned.
+
+**Before and after** (`outputs/reports/calibration_benchmark.csv`, held-out races;
+F1 at the alert threshold):
+
+| Model | Average score | Observed rate | Brier | ROC-AUC | F1 |
+|---|---|---|---|---|---|
+| Old model, old stops | 36.1% | 8.9% | 0.190 | 0.697 | 0.242 |
+| Old model, corrected stops | 36.1% | 8.7% | 0.188 | 0.710 | 0.243 |
+| New model (calibrated), corrected stops | 6.9% | 8.7% | 0.077 | 0.748 | 0.290 |
+| Constant training rate, corrected stops | 7.7% | 8.7% | 0.079 | 0.500 | n/a (no alert) |
+
+![Calibration before and after](../outputs/figures/calibration_before_after.png)
+
+The calibrated model beats the constant rate on 5 of 6 held-out races and loses
+Monaco (`outputs/reports/calibration_benchmark_by_race.csv`). The Brier gain is
+small and not settled on six races (see [limitations](limitations.md)).
+
+**Threshold sweep, for comparison.** `src/models/evaluate_thresholds.py` picked a
+threshold of 0.11 as the best F1 on the training races. On the six held-out races
+it scored a pooled F1 of 0.236, against 0.290 for the alert rule
+(`outputs/reports/threshold_test_by_race.csv`). The app uses the alert rule.
+
+Per-race F1 at the alert threshold runs from 0.172 (Monaco) to 0.480 (Abu Dhabi)
+(`outputs/reports/race_level_model_metrics.csv`).
+
+**Calibration limits.** Scores above 30% run too high. In the 34%, 44% and 55%
+bins of `outputs/reports/calibration_curve.csv`, the observed rate is 10.5%, 7.1%
+and 4.8%. Late laps also run high; see [limitations](limitations.md).
+
+**A more complex model was rejected.** Boosted trees with pace and tyre rule
+features were tried over 12 rounds. They did better on the training races
+(left-out ROC-AUC 0.827 against 0.733) and worse on the held-out races (0.734
+against 0.748), so the calibrated logistic model stays. The rules and results are
+in `docs/superpowers/plans/2026-12-30-better-predictions.md`.

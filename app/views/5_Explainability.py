@@ -12,7 +12,7 @@ import streamlit as st
 from _night import BLUE, YELLOW, chart, deck, hero
 from _shared import FIGURES_DIR, REPORTS_DIR
 
-hero("What drives the score", "Which facts about a lap push the pit score up or down.")
+hero("What drives the pit chance", "Which facts about a lap push the pit chance up or down.")
 
 SHAP = FIGURES_DIR / "explainability" / "shap_summary.png"
 REPORT = REPORTS_DIR / "model_explainability_summary.md"
@@ -49,7 +49,7 @@ with deck():
             chart(fig.update_traces(marker_color=color).update_layout(height=420, margin=dict(l=170, t=12)))
     if SHAP.is_file():
         st.subheader("SHAP summary")
-        st.caption("Each dot is one lap. Dots to the right raised the score; red dots had a high value for that feature.")
+        st.caption("Each dot is one lap. Dots to the right raised the pit chance; red dots had a high value for that feature.")
         st.image(str(SHAP))
     if "## Answers" in text:
         st.subheader("Answers to key questions")

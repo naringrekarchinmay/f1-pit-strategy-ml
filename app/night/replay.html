@@ -6,7 +6,7 @@
 select,button{font:600 16px var(--body);color:var(--ink);background:#14224a;border:1px solid #3b4f8a;min-height:44px;padding:0 14px}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:104px;background:var(--ink);color:#071027;cursor:pointer}button:hover{background:var(--yel)}
 #lap{flex:1 1 180px;appearance:none;height:44px;background:none;margin:0;cursor:pointer}#lap::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,var(--accent) var(--p),#33457d var(--p))}#lap::-moz-range-track{height:6px;background:linear-gradient(90deg,var(--accent) var(--p),#33457d var(--p))}#lap::-webkit-slider-thumb{appearance:none;width:14px;height:28px;margin-top:-11px;background:var(--ink)}#lap::-moz-range-thumb{width:14px;height:28px;border:0;border-radius:0;background:var(--ink)}
 #lapout{font-weight:700;min-width:112px;font-variant-numeric:tabular-nums}
-.split{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:32px;margin-top:14px}.big{display:flex;align-items:baseline;gap:12px}.big b{font-size:72px;line-height:1;font-stretch:115%;font-variant-numeric:tabular-nums;letter-spacing:-.03em}.big span,.note{color:var(--mute)}#say{font-weight:600;margin:4px 0 0;min-height:48px}.note{font-size:14px;margin:8px 0 0}#chart{height:230px}
+.split{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:32px;margin-top:14px}.big{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}.big b{font-size:72px;line-height:1;font-stretch:115%;font-variant-numeric:tabular-nums;letter-spacing:-.03em}.big span,.note{color:var(--mute)}#say{font-weight:600;margin:4px 0 0;min-height:48px}.note{font-size:14px;margin:8px 0 0}#chart{height:230px}
 #key{display:flex;gap:4px 16px;flex-wrap:wrap}#key span{display:inline-flex;align-items:center;gap:7px}#key span::before{content:'';width:20px;height:8px;background:var(--t)}
 .chart{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}.chart .band{stroke:var(--edge,none)}.chart svg{display:block;width:100%;height:100%;overflow:visible}.chart text{font:500 13px var(--body);fill:var(--mute)}
 .chart .grid{stroke:var(--line)}.chart .dash{stroke:var(--mute);stroke-dasharray:4 5}.chart .main{fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
@@ -14,19 +14,23 @@ select,button{font:600 16px var(--body);color:var(--ink);background:#14224a;bord
 @media(max-width:760px){.split{grid-template-columns:minmax(0,1fr);gap:14px}#say{min-height:0}.big b{font-size:56px}.stage{height:250px}label{flex:1 1 100%}select{width:100%}#lap{order:5;flex-basis:100%}}
 </style></head><body><div class="stage"><h2 id="who"></h2><div id="pos"></div></div>
 <div class="deck"><div class="bar"><button id="play" type="button"></button><span id="lapout"></span><input id="lap" type="range" min="1" value="1" aria-label="Lap"><label>Driver <select id="driver"></select></label></div>
-<div class="split"><div><div class="big"><b id="score"></b><span>pit score</span></div><p id="say"></p><p id="key" class="note"></p><p class="note">The score runs from 0 to 100. Higher means a stop looks more likely. It is not a percent chance.</p></div><div id="chart" class="chart"></div></div></div>
+<div class="split"><div><div class="big"><b id="score"></b><span>chance of a stop within 3 laps</span></div><p id="say"></p><p id="key" class="note"></p><p class="note">Above the dashed line, a stop is more likely than on a typical lap. Values over 30%, and chances in the last few laps, have run too high in tests.</p></div><div id="chart" class="chart"></div></div></div>
 <script>const RACE=/*RACE*/;</script><script>{
 const F1={TYRES:{S:'#ff2b47',M:'#ffc906',H:'#f4f6fa',I:'#35c46a',W:'#3f8cff',U:'#9aa6b8'}},NAME={S:'soft',M:'medium',H:'hard',I:'intermediate',W:'wet',U:'unknown'},$=s=>document.querySelector(s);
   function scoreChart(host, race, d, seek) {
-    const W = host.clientWidth, H = host.clientHeight, L = 34, R = 10, TP = 24, B = 40;
-    const x = l => L + (l - 1) / (race.laps - 1) * (W - L - R), y = v => TP + (1 - v / 100) * (H - TP - B);
+    const W = host.clientWidth, H = host.clientHeight, L = 40, R = 46, TP = 24, B = 40;
+    const top = Math.max(20, (Math.floor(Math.max(...d.score) / 10) + 1) * 10);
+    const x = l => L + (l - 1) / (race.laps - 1) * (W - L - R), y = v => TP + (1 - v / top) * (H - TP - B);
     let path = '', prev = -9, bands = '', from = 0;
     d.lap.forEach((l, i) => { path += (l === prev + 1 ? 'L' : 'M') + x(l).toFixed(1) + ' ' + y(d.score[i]).toFixed(1); prev = l;
       if (i === d.lap.length - 1 || d.tyre[i + 1] !== d.tyre[i] || d.pit.includes(l)) { bands += `<rect x="${x(d.lap[from])}" y="${H - B + 8}" width="${Math.max(x(l) - x(d.lap[from]) + (l === race.laps ? 0 : (W - L - R) / race.laps - 2), 2)}" height="6" class="band" fill="${F1.TYRES[d.tyre[i]]}"/>`; from = i + 1; } });
     const step = W < 520 ? 20 : 10, ticks = [1]; for (let l = step; l <= race.laps; l += step) ticks.push(l);
-    host.innerHTML = `<svg role="img" aria-label="Pit score by lap for ${d.code}">${[0, 50, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 50 ? 'dash' : 'grid'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
+    // A label that starts at its line (left edge) reaches further right.
+    const gap = i => x(d.pit[i]) - x(d.pit[i - 1]) - (x(d.pit[i - 1]) < L + 30 ? 16 : 0);
+    host.innerHTML = `<svg role="img" aria-label="Pit chance by lap for ${d.code}">${[0, top / 2, top].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`).join('')}
+<line x1="${L}" x2="${W - R}" y1="${y(race.alert)}" y2="${y(race.alert)}" class="dash"/><text x="${W - R + 8}" y="${y(race.alert) + 4}">usual</text>
 ${bands}${ticks.map(l => `<text x="${x(l)}" y="${H - 6}" text-anchor="middle">${l}</text>`).join('')}
-${d.pit.map((p, i) => `<line x1="${x(p)}" x2="${x(p)}" y1="${TP - 4}" y2="${H - B}" class="pit"/><text x="${x(p)}" y="${TP - 10}" text-anchor="${x(p) > W - 50 ? 'end' : 'middle'}" class="pitl">${i && x(p) - x(d.pit[i - 1]) < 48 ? (x(p) - x(d.pit[i - 1]) < 32 ? '' : p) : 'Pit ' + p}</text>`).join('')}
+${d.pit.map((p, i) => `<line x1="${x(p)}" x2="${x(p)}" y1="${TP - 4}" y2="${H - B}" class="pit"/><text x="${x(p)}" y="${TP - 10}" text-anchor="${x(p) < L + 30 ? 'start' : x(p) > W - 50 ? 'end' : 'middle'}" class="pitl">${i && gap(i) < 48 ? (gap(i) < 32 ? '' : p) : 'Pit ' + p}</text>`).join('')}
 <path d="${path}" class="main"/><line class="now" y1="${TP - 4}" y2="${H - B}"/><circle class="dot" r="6"/></svg>`;
     const now = host.querySelector('.now'), dot = host.querySelector('.dot');
     host.classList.add('seek');
@@ -41,9 +45,9 @@ const plural=n=>n+(n===1?' lap':' laps'),calm=matchMedia('(prefers-reduced-motio
 let d,lap=1,playing=!calm,last=0,cursor=()=>{};
 // After a driver's last lap, hold their final row. 90% of the distance counts as a finish, as in the F1 rules.
 function row(){const end=d.lap[d.lap.length-1],over=lap>end,i=d.lap.indexOf(over?end:lap);if(i<0)return null;return{pos:d.pos[i],tyre:d.tyre[i],life:d.life[i],score:over?null:d.score[i],pit:!over&&d.pit.includes(lap),over:over&&(end>=RACE.laps*.9?'finished':'out'),end}}
-const say=r=>!r?`${d.code} has no record for lap ${lap}`:r.over==='finished'?`${d.code} finished ${plural(RACE.laps-r.end)} down${r.pos?', P'+r.pos:''}`:r.over?`${d.code} is out. Last lap: ${r.end}`:r.pit?`${d.code} pits this lap`:`${d.code} is on ${NAME[r.tyre]} tyres${r.life==null?'':', '+plural(r.life)+' old'}`;
+const say=r=>!r?`${d.code} has no record for lap ${lap}`:r.over==='finished'?`${d.code}'s last lap was ${r.end}, ${plural(RACE.laps-r.end)} short of the finish`:r.over?`${d.code} is out. Last lap: ${r.end}`:r.pit?`${d.code} pits this lap`:`${d.code} is on ${NAME[r.tyre]} tyres${r.life==null?'':', '+plural(r.life)+' old'}`;
 const tell=r=>{try{parent.nightReplay={team:d.team,tyre:r?.tyre,pit:!!r?.pit,moving:playing&&!r?.over}}catch(e){}};
-function paint(){const r=row();$('#lap').value=lap;$('#lap').style.setProperty('--p',(lap-1)/(RACE.laps-1)*100+'%');$('#lapout').textContent=`Lap ${lap} of ${RACE.laps}`;$('#score').textContent=r?.score??'–';$('#say').textContent=say(r);$('#pos').textContent=r?.pos?'P'+r.pos:'';cursor(lap);tell(r)}
+function paint(){const r=row();$('#lap').value=lap;$('#lap').style.setProperty('--p',(lap-1)/(RACE.laps-1)*100+'%');$('#lapout').textContent=`Lap ${lap} of ${RACE.laps}`;$('#score').textContent=r?.score==null?'–':r.score<1?'<1%':Math.round(r.score)+'%';$('#say').textContent=say(r);$('#pos').textContent=r?.pos&&r.over!=='out'?'P'+r.pos:'';cursor(lap);tell(r)}
 const seek=l=>{lap=l;paint()},icon=p=>`<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${p}"/></svg>`;
 const button=()=>{$('#play').innerHTML=playing?icon('M4 3h4v14H4zM12 3h4v14h-4z')+'Pause':icon('M5 2.5v15l12-7.5z')+'Play'};
 const fit=()=>{try{frameElement.style.height=document.body.offsetHeight+'px'}catch(e){}cursor=scoreChart($('#chart'),RACE,d,seek);cursor(lap)};

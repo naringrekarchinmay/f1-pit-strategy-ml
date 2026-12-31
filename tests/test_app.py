@@ -5,6 +5,7 @@ import warnings
 from pathlib import Path
 
 import joblib
+import pandas as pd
 import pytest
 import sklearn
 from sklearn.exceptions import InconsistentVersionWarning
@@ -14,13 +15,32 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.models.train_global_model import select_features  # noqa: E402
+
 PAGES = ["streamlit_app.py"] + sorted(
-    f"pages/{p.name}" for p in (PROJECT_ROOT / "app" / "pages").glob("*.py")
+    f"views/{p.name}" for p in (PROJECT_ROOT / "app" / "views").glob("*.py")
 )
 
 
 MODEL_DIR = PROJECT_ROOT / "models" / "global"
 META = json.loads((MODEL_DIR / "model_metadata.json").read_text())
+
+
+def test_metadata_has_a_usable_alert_threshold():
+    assert 0 < META["alert_threshold"] < 1
+
+
+@pytest.mark.skipif(
+    sklearn.__version__ != META["sklearn_version"],
+    reason=f"saved model needs scikit-learn {META['sklearn_version']}",
+)
+def test_saved_model_is_calibrated():
+    df = pd.read_csv(PROJECT_ROOT / "data/processed/2025/model_ready_all_tracks.csv")
+    X, y, _ = select_features(df)
+    held_out = df["race_name"].isin(META["test_races"]).to_numpy()
+    scores = joblib.load(MODEL_DIR / "pit_strategy_model.pkl").predict_proba(X[held_out])[:, 1]
+    assert abs(scores.mean() - y[held_out].mean()) < 0.025
+    assert META["alert_threshold"] == pytest.approx(y[~held_out].mean())
 
 
 def test_pinned_sklearn_matches_the_saved_model():
@@ -55,10 +75,10 @@ def test_replay_data_keeps_every_driver_lap_and_stop(monkeypatch):
 
     laps = pd.DataFrame({
         "driver": ["AAA", "AAA", "BBB"], "team": "T", "lap_number": [2.0, 1.0, 1.0], "position": [1.0, 2.0, None],
-        "compound": ["HARD", "MEDIUM", None], "tyre_life": [1.0, 9.0, 3.0], "pit_probability": [0.034, 0.62, 0.5],
+        "compound": ["HARD", "MEDIUM", None], "tyre_life": [1.0, 9.0, 3.0], "pit_probability": [0.0734, 0.62, 0.005],
         "pit_in_time": [None, "0 days 01:00:00", None],
     })
-    assert replay_data("Test", laps) == {"name": "Test", "laps": 2, "drivers": [
-        {"code": "AAA", "team": "T", "lap": [1, 2], "pos": [2, 1], "tyre": "MH", "life": [9, 1], "score": [62, 3], "pit": [1]},
-        {"code": "BBB", "team": "T", "lap": [1], "pos": [None], "tyre": "U", "life": [3], "score": [50], "pit": []},
+    assert replay_data("Test", laps, 0.0838) == {"name": "Test", "laps": 2, "alert": 8.4, "drivers": [
+        {"code": "AAA", "team": "T", "lap": [1, 2], "pos": [2, 1], "tyre": "MH", "life": [9, 1], "score": [62.0, 7.3], "pit": [1]},
+        {"code": "BBB", "team": "T", "lap": [1], "pos": [None], "tyre": "U", "life": [3], "score": [0.5], "pit": []},
     ]}

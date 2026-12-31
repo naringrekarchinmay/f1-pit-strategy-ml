@@ -43,19 +43,32 @@ Conventions:
 |---|---|---|---|---|---|
 | `compound` | Tyre compound (`SOFT`/`MEDIUM`/`HARD`/`INTERMEDIATE`/`WET`) | string | Required | raw (`Compound`) | Yes |
 | `tyre_life` | Laps completed on the current tyre set | float | Required | raw (`TyreLife`) | Yes (degradation) |
-| `stint` | Stint number for the driver | float | Required | raw (`Stint`) | Yes |
+| `stint` | Stint number for the driver. In the combined file it is recounted under the stop rule below (1 plus the counted stops before this lap). `race_laps.csv` keeps FastF1's value. | float | Required | raw (`Stint`), recounted in the combined file | Yes |
 | `fresh_tyre` | Whether the tyre set started fresh | bool | Required | raw (`FreshTyre`) | Yes |
 
 ## Pit-related columns
 
 | Column | Meaning | Type | Required | Origin | ML use |
 |---|---|---|---|---|---|
-| `pit_in_time` | Timestamp the car entered the pit lane (string) | string | Required (NA if no pit) | raw (`PitInTime`) | Indirect |
-| `pit_out_time` | Timestamp the car exited the pit lane (string) | string | Required (NA if no pit) | raw (`PitOutTime`) | Indirect |
-| `pit_in_lap` | `lap_number` if this lap is a pit-in lap, else NA | float | Required (derived) | derived | Yes (strategy) |
-| `pit_out_lap` | `lap_number` if this lap is a pit-out lap, else NA | float | Required (derived) | derived | Yes (strategy) |
-| `is_pit_lap` | True if the lap involved a pit in or out | bool | Required (derived) | derived | Yes |
-| `pit_stop_count` | Cumulative number of pit stops for the driver up to and including this lap | int | Required (derived) | derived | Yes (strategy) |
+| `pit_in_time` | Timestamp the car entered the pit lane (string). In the combined file, blank for pit lane visits that do not count as stops. | string | Required (NA if no stop) | raw (`PitInTime`), filtered by the stop rule | Indirect |
+| `pit_out_time` | Timestamp the car exited the pit lane (string). In the combined file, blank unless an earlier counted stop exists. | string | Required (NA if no stop) | raw (`PitOutTime`), filtered by the stop rule | Indirect |
+| `pit_in_lap` | `lap_number` if this lap is a counted pit-in lap, else NA | float | Required (derived) | derived | Yes (strategy) |
+| `pit_out_lap` | `lap_number` if this lap is a pit-out lap after a counted stop, else NA | float | Required (derived) | derived | Yes (strategy) |
+| `is_pit_lap` | True if the lap has a counted pit-in or a pit-out after a counted stop. Under the stop rule it reads the next lap, so it carries a little hindsight. | bool | Required (derived) | derived | Yes |
+| `pit_stop_count` | Cumulative number of counted pit stops for the driver up to and including this lap | int | Required (derived) | derived | Yes (strategy) |
+
+### Stop rule (combined file only)
+
+`build_all_tracks_dataset.py` (`drop_false_stops`) keeps a pit-in as a stop unless:
+
+- it is the driver's last recorded lap of the race, or
+- the safety car (track status 4) was out on this lap or the next, and the car
+  came out on the same compound, one lap older.
+
+Non-stops are blanked in `pit_in_time`, `pit_in_lap`, and the pit-out columns.
+`pit_stop_count` and `stint` are recounted from the stops that remain. In the
+combined file, pit-in records fall from 841 to 728 (Canada 83 to 33, Australia 82
+to 39). The per-race `race_laps.csv` files keep the raw FastF1 records.
 
 ## Race condition columns
 

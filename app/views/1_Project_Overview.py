@@ -12,7 +12,7 @@ from _shared import load_laps, load_metadata, load_model_ready
 hero(
     "Project overview",
     "The goal: study pit strategy across the 2025 season, and build an exploratory model that flags "
-    "when a driver is likely to pit soon.",
+    "when a driver is more likely than usual to pit soon.",
 )
 
 laps = load_laps()
@@ -33,8 +33,9 @@ with deck():
 
     st.subheader("Target variable")
     st.markdown(
-        "`will_pit_next_3_laps` — **1** if the driver makes a pit stop within the next 3 laps, "
-        "else **0**. Built leakage-safe: only current-and-past lap information is used as features."
+        "`will_pit_next_3_laps` is **1** if the driver makes a pit stop within the next 3 laps, "
+        "and **0** otherwise. Features come from current and past laps, except that the next lap helps "
+        "decide whether a pit lane visit was a stop, and race distance is taken from the laps run."
     )
     if not model_ready.empty and "will_pit_next_3_laps" in model_ready:
         bal = model_ready["will_pit_next_3_laps"].value_counts(normalize=True)

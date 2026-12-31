@@ -89,7 +89,8 @@ def permutation_feature_importance(model, X, y, sample: int = 4000) -> pd.DataFr
         ys = y.loc[Xs.index]
     else:
         Xs, ys = X, y
-    result = permutation_importance(model, Xs, ys, n_repeats=5, random_state=42, n_jobs=2)
+    # Scored on ranking: calibrated chances rarely pass 0.5, so accuracy barely moves.
+    result = permutation_importance(model, Xs, ys, scoring="roc_auc", n_repeats=5, random_state=42, n_jobs=2)
     out = pd.DataFrame(
         {"feature": list(X.columns), "importance": result.importances_mean,
          "std": result.importances_std}

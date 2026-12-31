@@ -4,12 +4,20 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.models.train_global_model import race_aware_split, build_models, select_features
+from src.models import train_global_model as training
+from src.models.compare_calibration import choose
+from src.models.train_global_model import (
+    build_models,
+    calibrate_logistic,
+    race_aware_split,
+    select_features,
+)
 
 
 def _toy_model_ready(n_races=4, laps=40):
@@ -69,3 +77,41 @@ def test_models_fit_and_predict_on_small_sample():
         preds = model.predict(X.iloc[test_idx])
         assert len(preds) == len(test_idx)
         assert set(np.unique(preds)) <= {0, 1}
+
+
+def test_calibration_keeps_the_order_and_matches_the_positive_rate():
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(600, 3)), columns=list("abc"))
+    y = pd.Series((rng.random(600) < 1 / (1 + np.exp(3 - X["a"]))).astype(int))
+    races = np.repeat(list("ABCDEF"), 100)
+    model = build_models()["logistic_regression"].fit(X, y)
+    before = model.decision_function(X)
+    calibrate_logistic(model, X, y, races)
+    assert np.array_equal(np.argsort(before), np.argsort(model.decision_function(X)))
+    assert abs(model.predict_proba(X)[:, 1].mean() - y.mean()) < 0.02
+
+
+@pytest.mark.parametrize("unweighted, expected", [(0.0804, "unweighted"), (0.0810, "sigmoid")])
+def test_choose_takes_the_simpler_method_only_within_the_tie(unweighted, expected):
+    brier = pd.Series({"unweighted": unweighted, "prior_shift": 0.0810, "sigmoid": 0.0800, "isotonic": 0.0800})
+    assert choose(brier) == expected
+
+
+def test_training_calibrates_on_training_races_only(tmp_path, monkeypatch):
+    df = _toy_model_ready(n_races=8)
+    for r in range(8):  # a different pit rate per race, so train and test rates differ
+        df.loc[r * 40:r * 40 + r, "will_pit_next_3_laps"] = 1
+    df.to_csv(tmp_path / "toy.csv", index=False)
+    for name in ("MODEL_DIR", "REPORTS_DIR", "FIGURES_DIR"):
+        monkeypatch.setattr(training, name, tmp_path)
+    logistic = build_models()["logistic_regression"]
+    monkeypatch.setattr(training, "build_models", lambda: {"logistic_regression": logistic})
+    seen = []
+    monkeypatch.setattr(training, "calibrate_logistic",
+                        lambda model, X, y, races: seen.extend(races) or calibrate_logistic(model, X, y, races))
+
+    meta = training.train_global_model(tmp_path / "toy.csv", "will_pit_next_3_laps", tmp_path)["metadata"]
+
+    train = df[~df["race_name"].isin(meta["test_races"])]
+    assert set(seen) == set(train["race_name"])
+    assert meta["alert_threshold"] == pytest.approx(train["will_pit_next_3_laps"].mean())
